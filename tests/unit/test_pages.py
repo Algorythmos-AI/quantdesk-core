@@ -30,6 +30,7 @@ HOSTILE = [
     "mail owner@example.com",
     "BRK.B and SPY and QQQ",
     'quotes "x" <b> {json} [list] = \\ $',
+    "order 191.23 Rejected and 188.40 Risk and 190.5Rx and 187.25.",
 ]
 
 
@@ -80,7 +81,7 @@ def test_pr637_scrub_output_is_always_page_safe(text: str) -> None:
 
 @given(st.from_regex(r"[A-Z]{1,5}", fullmatch=True), st.decimals(min_value=1, max_value=99999, places=2))
 def test_pr637_any_symbol_and_price_pair_is_stripped(sym: str, price: Decimal) -> None:
-    out = scrub(f"{sym} {price}")
+    out = scrub(f"{sym} {price} Rejected")
     if sym not in sanitise.ALLOWED_CAPS:
         assert sym not in out.split()
     assert str(price) not in out
