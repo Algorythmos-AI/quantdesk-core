@@ -19,8 +19,7 @@ from typing import Final
 import httpx
 from pydantic import SecretStr
 
-from quantdesk_core.alerts import https_origin
-from quantdesk_core.config import SECRETS_DIR, FileSecrets
+from quantdesk_core.config import SECRETS_DIR, FileSecrets, https_origin
 from quantdesk_core.sanitise import scrub
 
 DEFAULT_BASE: Final = "https://hc-ping.com"

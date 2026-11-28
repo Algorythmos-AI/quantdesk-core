@@ -11,8 +11,10 @@
   * Relay mode, for services with no egress (the engines): when the caller passes `relay_url` (the value of the
     `QD_ALERT_RELAY_URL` setting, read with `relay_url_from`), pages are POSTed as JSON
     `{key, priority, title, message, at}` to that internal URL (quantdesk-api's `/internal/alerts`, which forwards to
-    ntfy) instead of to ntfy. The body is sanitised first, exactly as for ntfy; transitions and the spool behave the
-    same. Unset means direct ntfy.
+    ntfy) instead of to ntfy. The POST is signed exactly like a snapshot (`quantdesk_core.publish`: `x-qd-timestamp`,
+    `x-qd-key-id`, `x-qd-signature`, key `qd_publish_key`), and every re-send of a page is signed at a later second
+    than the one before, so the api never sees a replay. The body is sanitised first, exactly as for ntfy;
+    transitions and the spool behave the same. Unset means direct ntfy.
 
 Priorities: 5 trading-critical (unprotected position, latch, journal failure) · 4 job failed · 3 refusal · 2 summary.
 """
@@ -36,7 +38,8 @@ import httpx
 from pydantic import SecretStr
 
 from quantdesk_core.clock import ET
-from quantdesk_core.config import SECRETS_DIR, FileSecrets
+from quantdesk_core.config import SECRETS_DIR, FileSecrets, https_origin
+from quantdesk_core.publish import PublishSecrets, signed_headers
 from quantdesk_core.sanitise import render, scrub
 
 DEFAULT_SERVER: Final = "https://ntfy.sh"
@@ -51,14 +54,6 @@ KEY_MAX: Final = 80
 
 class AlertSecrets(FileSecrets):
     qd_ntfy_topic: SecretStr
-
-
-def https_origin(url: str) -> str:
-    """`url` when it is a plain https origin (no user part, query or fragment); ValueError otherwise."""
-    p = urlsplit(url)
-    if p.scheme != "https" or not p.hostname or p.username or p.password or p.query or p.fragment:
-        raise ValueError("not a plain https URL")
-    return url.rstrip("/")
 
 
 def internal_relay_url(url: str) -> str:
@@ -131,14 +126,25 @@ class Alerts:
         root: Path,
         topic: SecretStr | None,
         server: str = DEFAULT_SERVER,
+        *,
         client: httpx.Client | None = None,
         relay_url: str | None = None,
+        relay_key_id: str | None = None,
+        relay_key: SecretStr | None = None,
+        clock: Callable[[], float] = time.time,
     ) -> None:
-        """Direct ntfy (`topic` set, `relay_url` None) or relay mode (`relay_url` set; `topic` may be None)."""
+        """Direct ntfy (`topic` set, `relay_url` None) or relay mode (`relay_url`, `relay_key_id` and `relay_key`
+        set; `topic` may be None)."""
         self.root = root
         self.relay_url = internal_relay_url(relay_url) if relay_url is not None else None
         if self.relay_url is None and topic is None:
             raise ValueError("a topic is needed when no relay is set")
+        if self.relay_url is not None:
+            if relay_key_id is None or relay_key is None:
+                raise ValueError("a relay needs the publish key id and key: its POSTs are signed")
+            signed_headers(b"", relay_key_id, relay_key, 0)  # checks the key id now, not at the first page
+        self._relay_key_id, self._relay_key = relay_key_id, relay_key
+        self._clock = clock
         self._topic = topic
         self.server = https_origin(server)
         self._client = client or httpx.Client(timeout=SEND_TIMEOUT_S, follow_redirects=False)
@@ -148,9 +154,23 @@ class Alerts:
         return cls(root, AlertSecrets.load(secrets_dir).qd_ntfy_topic, server)
 
     @classmethod
-    def for_relay(cls, root: Path, relay_url: str, client: httpx.Client | None = None) -> Alerts:
-        """Relay mode: no topic and no secret needed on this host."""
-        return cls(root, None, client=client, relay_url=relay_url)
+    def for_relay(
+        cls,
+        root: Path,
+        relay_url: str,
+        key_id: str,
+        key: SecretStr,
+        *,
+        client: httpx.Client | None = None,
+        clock: Callable[[], float] = time.time,
+    ) -> Alerts:
+        """Relay mode: no ntfy topic on this host; POSTs are signed with the publish key."""
+        return cls(root, None, client=client, relay_url=relay_url, relay_key_id=key_id, relay_key=key, clock=clock)
+
+    @classmethod
+    def for_relay_from_secrets(cls, root: Path, relay_url: str, key_id: str, secrets_dir: Path = SECRETS_DIR) -> Alerts:
+        """Relay mode with the key read from `<secrets_dir>/qd_publish_key`."""
+        return cls.for_relay(root, relay_url, key_id, PublishSecrets.load(secrets_dir).qd_publish_key)
 
     def _post(self, msg: dict[str, Any]) -> bool:
         if self.relay_url is not None:
@@ -169,9 +189,22 @@ class Alerts:
         return 200 <= r.status_code < 300
 
     def _post_relay(self, msg: dict[str, Any]) -> bool:
-        body = {k: msg[k] for k in ("key", "priority", "title", "message", "at")}
+        """Sign and POST one page. `msg["signed_ts"]` records the second it was last signed at; a re-send is signed at
+        a later second (ahead of the clock by at most the number of sends within one second)."""
+        if self._relay_key_id is None or self._relay_key is None:
+            return False
+        body = json.dumps(
+            {k: msg[k] for k in ("key", "priority", "title", "message", "at")}, sort_keys=True, separators=(",", ":")
+        ).encode("utf-8")
         try:
-            r = self._client.post(str(self.relay_url), json=body)
+            last = int(msg.get("signed_ts", -1))
+        except (TypeError, ValueError):
+            last = -1
+        ts = max(int(self._clock()), last + 1)
+        msg["signed_ts"] = ts
+        try:
+            headers = signed_headers(body, self._relay_key_id, self._relay_key, ts)
+            r = self._client.post(str(self.relay_url), content=body, headers=headers)
         except Exception:  # noqa: BLE001 — delivery never raises; the page is spooled
             return False
         return 200 <= r.status_code < 300
@@ -220,10 +253,14 @@ class Alerts:
             if age > (SPOOL_MAX_AGE_URGENT if urgent else SPOOL_MAX_AGE):
                 f.unlink(missing_ok=True)
                 continue
+            stored = msg
             if age > LATE_AFTER:
                 late = f"(delayed: raised {raised.astimezone(ET):%Y-%m-%d %H:%M} ET) {msg['message']}"
                 msg = {**msg, "message": render("", late)[1]}
             if not self._post(msg):
+                with contextlib.suppress(OSError):  # keep the last signed second for the next try
+                    if "signed_ts" in msg:
+                        f.write_text(json.dumps({**stored, "signed_ts": msg["signed_ts"]}), encoding="utf-8")
                 break
             f.unlink(missing_ok=True)
             sent += 1

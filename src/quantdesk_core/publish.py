@@ -27,8 +27,7 @@ from typing import Final
 import httpx
 from pydantic import SecretStr
 
-from quantdesk_core.alerts import https_origin
-from quantdesk_core.config import SECRETS_DIR, FileSecrets
+from quantdesk_core.config import SECRETS_DIR, FileSecrets, https_origin
 
 TS_HEADER: Final = "x-qd-timestamp"
 SIG_HEADER: Final = "x-qd-signature"
@@ -45,6 +44,14 @@ class PublishSecrets(FileSecrets):
 def sign(body: bytes, secret: SecretStr, ts: int) -> str:
     key = secret.get_secret_value().encode("utf-8")
     return "sha256=" + hmac.new(key, f"{ts}.".encode() + body, hashlib.sha256).hexdigest()
+
+
+def signed_headers(body: bytes, key_id: str, key: SecretStr, ts: int) -> dict[str, str]:
+    """The headers of one signed POST of `body` at unix second `ts`. Every retry must use a later `ts`: the api
+    treats an identical POST in the same second as a replay."""
+    if not KEY_ID_RE.fullmatch(key_id):
+        raise ValueError("bad key id")
+    return {"content-type": "application/json", TS_HEADER: str(ts), KEY_HEADER: key_id, SIG_HEADER: sign(body, key, ts)}
 
 
 def verify(
@@ -95,13 +102,7 @@ class Publisher:
         return cls(url, key_id, PublishSecrets.load(secrets_dir).qd_publish_key)
 
     def headers(self, body: bytes) -> dict[str, str]:
-        ts = int(self._clock())
-        return {
-            "content-type": "application/json",
-            TS_HEADER: str(ts),
-            KEY_HEADER: self.key_id,
-            SIG_HEADER: sign(body, self._key, ts),
-        }
+        return signed_headers(body, self.key_id, self._key, int(self._clock()))
 
     def send(self, body: bytes, tries: int = 3, deadline: float | None = None) -> SendResult:
         """POST `body`, re-signed on every try. `deadline` (on `clock`): never start a wait that ends after it."""

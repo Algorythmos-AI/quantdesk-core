@@ -15,6 +15,7 @@ import enum
 import re
 from pathlib import Path
 from typing import Any, Final, Self
+from urllib.parse import urlsplit
 
 from pydantic import SecretStr, ValidationError
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
@@ -59,6 +60,14 @@ HOSTS: Final[dict[Environment, dict[Host, str]]] = {
         Host.DATA_STREAM_OPRA: "wss://stream.data.alpaca.markets/v1beta1/opra",
     },
 }
+
+
+def https_origin(url: str) -> str:
+    """`url` when it is a plain https origin (no user part, query or fragment); ValueError otherwise."""
+    p = urlsplit(url)
+    if p.scheme != "https" or not p.hostname or p.username or p.password or p.query or p.fragment:
+        raise ValueError("not a plain https URL")
+    return url.rstrip("/")
 
 
 def base_url_for(env: Environment, host: Host = Host.TRADING) -> str:

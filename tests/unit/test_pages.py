@@ -17,6 +17,7 @@ from quantdesk_core import sanitise
 from quantdesk_core.alerts import Alerts, Pager, relay_url_from
 from quantdesk_core.config import ConfigError
 from quantdesk_core.hc import HealthChecks
+from quantdesk_core.publish import KEY_HEADER, SIG_HEADER, TS_HEADER, verify
 from quantdesk_core.sanitise import PAGE_CHARS, code, count, exc_name, pct, r_multiple, render, scrub
 from tests.unit.helpers import FAKE_LIVE_ACCOUNT, FAKE_PAPER_ACCOUNT
 
@@ -229,9 +230,24 @@ def test_hc_never_raises() -> None:
     hc.ping_async("qd-gateway").join(5)
 
 
-# ---- relay mode (QD_ALERT_RELAY_URL): engines with no egress page through quantdesk-api ----------------------------
+# ---- relay mode (QD_ALERT_RELAY_URL): engines with no egress page through quantdesk-api, signed -------------------
 
 RELAY = "http://api:8000/internal/alerts"
+KEY_ID = "gap-hunter"
+PUB_KEY = SecretStr("p" * 32)
+KEYS = {KEY_ID: PUB_KEY}
+
+
+class Clock:
+    def __init__(self, t: float = 1764421800.2) -> None:
+        self.t = t
+
+    def __call__(self) -> float:
+        return self.t
+
+
+def _relay(tmp_path: Path, handler: Callable[[httpx.Request], httpx.Response], clock: Clock | None = None) -> Alerts:
+    return Alerts.for_relay(tmp_path, RELAY, KEY_ID, PUB_KEY, client=_client(handler), clock=clock or Clock())
 
 
 def test_relay_used_when_set(tmp_path: Path) -> None:
@@ -243,7 +259,15 @@ def test_relay_used_when_set(tmp_path: Path) -> None:
 
     url = relay_url_from({"QD_ALERT_RELAY_URL": RELAY})
     assert url == RELAY
-    a = Alerts(tmp_path, SecretStr("topic-x"), client=_client(ok), relay_url=url)
+    a = Alerts(
+        tmp_path,
+        SecretStr("topic-x"),
+        client=_client(ok),
+        relay_url=url,
+        relay_key_id=KEY_ID,
+        relay_key=PUB_KEY,
+        clock=Clock(),
+    )
     assert a.fire("gateway:latch", "latch on", "entries off", priority=5)
     assert len(seen) == 1 and str(seen[0].url) == RELAY
     body = json.loads(seen[0].content)
@@ -252,6 +276,45 @@ def test_relay_used_when_set(tmp_path: Path) -> None:
     assert "topic-x" not in seen[0].content.decode()
     assert not a.fire("gateway:latch", "latch on", "entries off")  # once per key, as for ntfy
     assert len(seen) == 1
+
+
+def test_relay_request_carries_a_signature_the_api_verify_accepts(tmp_path: Path) -> None:
+    seen: list[httpx.Request] = []
+
+    def ok(req: httpx.Request) -> httpx.Response:
+        seen.append(req)
+        return httpx.Response(202)
+
+    assert _relay(tmp_path, ok).notify("latch on", "entries off", priority=5, key="gateway:latch")
+    req = seen[0]
+    h = dict(req.headers)
+    assert h[TS_HEADER] == "1764421800" and h[KEY_HEADER] == KEY_ID and h[SIG_HEADER].startswith("sha256=")
+    assert verify(req.content, h, KEYS, now=1764421805) == KEY_ID
+    assert verify(req.content + b" ", h, KEYS, now=1764421805) == ""
+    assert verify(req.content, h, {KEY_ID: SecretStr("other" * 8)}, now=1764421805) == ""
+
+
+def test_relay_spool_flush_re_signs_at_a_later_second(tmp_path: Path) -> None:
+    up = {"v": False}
+    seen: list[httpx.Request] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        assert str(req.url) == RELAY
+        seen.append(req)
+        return httpx.Response(200 if up["v"] else 503)
+
+    clock = Clock()
+    a = _relay(tmp_path, handler, clock)
+    assert not a.notify("one", "first", key="k1")  # signed at 1764421800, refused, spooled
+    assert len(list((tmp_path / "spool").glob("*.json"))) == 1
+    assert a.flush() == 0  # same clock second: still a later ts
+    up["v"] = True
+    assert a.flush() == 1
+    stamps = [int(r.headers[TS_HEADER]) for r in seen]
+    assert stamps == [1764421800, 1764421801, 1764421802]  # every send its own second
+    for r in seen:
+        assert verify(r.content, dict(r.headers), KEYS, now=1764421802) == KEY_ID
+    assert json.loads(seen[-1].content)["key"] == "k1" and json.loads(seen[-1].content)["message"] == "first"
 
 
 def test_ntfy_used_when_relay_unset(tmp_path: Path) -> None:
@@ -266,6 +329,7 @@ def test_ntfy_used_when_relay_unset(tmp_path: Path) -> None:
     a = Alerts(tmp_path, SecretStr("topic-x"), client=_client(ok), relay_url=relay_url_from({}))
     assert a.notify("t", "m")
     assert seen[0].url.host == "ntfy.sh" and seen[0].url.path == "/topic-x"
+    assert TS_HEADER not in seen[0].headers
 
 
 def test_relay_body_is_sanitised_first(tmp_path: Path) -> None:
@@ -275,7 +339,7 @@ def test_relay_body_is_sanitised_first(tmp_path: Path) -> None:
         seen.append(req)
         return httpx.Response(200)
 
-    a = Alerts.for_relay(tmp_path, RELAY, client=_client(ok))
+    a = _relay(tmp_path, ok)
     assert a.notify("ABCD stop missing", f"account {FAKE_LIVE_ACCOUNT} at 191.23", priority=5, key="stop:ABCD")
     body = json.loads(seen[0].content)
     for leak in ("ABCD", FAKE_LIVE_ACCOUNT, "191.23"):
@@ -288,18 +352,25 @@ def test_failed_relay_spools_and_flushes_to_the_relay(tmp_path: Path) -> None:
     sent: list[dict[str, object]] = []
 
     def handler(req: httpx.Request) -> httpx.Response:
-        assert str(req.url) == RELAY
         if not up["v"]:
-            return httpx.Response(503)
+            raise httpx.ConnectError("api down")
         sent.append(json.loads(req.content))
         return httpx.Response(200)
 
-    a = Alerts.for_relay(tmp_path, RELAY, client=_client(handler))
+    a = _relay(tmp_path, handler)
     assert not a.notify("one", "first", key="k1")
     assert len(list((tmp_path / "spool").glob("*.json"))) == 1
     up["v"] = True
     assert a.flush() == 1
     assert sent[0]["key"] == "k1" and sent[0]["message"] == "first"
+
+
+def test_relay_key_comes_from_the_publish_secret_file(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError):
+        Alerts.for_relay_from_secrets(tmp_path / "state", RELAY, KEY_ID, secrets_dir=tmp_path)
+    (tmp_path / "qd_publish_key").write_text("k" * 32 + "\n")
+    a = Alerts.for_relay_from_secrets(tmp_path / "state", RELAY, KEY_ID, secrets_dir=tmp_path)
+    assert a.relay_url == RELAY
 
 
 @pytest.mark.parametrize(
@@ -318,9 +389,13 @@ def test_relay_must_be_an_internal_url(tmp_path: Path, url: str) -> None:
     with pytest.raises(ValueError):
         relay_url_from({"QD_ALERT_RELAY_URL": url})
     with pytest.raises(ValueError):
-        Alerts.for_relay(tmp_path, url)
+        Alerts.for_relay(tmp_path, url, KEY_ID, PUB_KEY)
 
 
-def test_no_topic_and_no_relay_is_refused(tmp_path: Path) -> None:
+def test_no_topic_and_no_relay_is_refused_and_a_relay_needs_its_key(tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         Alerts(tmp_path, None)
+    with pytest.raises(ValueError):
+        Alerts(tmp_path, None, relay_url=RELAY)
+    with pytest.raises(ValueError):
+        Alerts.for_relay(tmp_path, RELAY, "Bad Key Id", PUB_KEY)
