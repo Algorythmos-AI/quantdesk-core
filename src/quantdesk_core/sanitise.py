@@ -1,0 +1,157 @@
+"""What a page (ntfy, healthchecks.io) may carry, and the scrubber that enforces it (#637).
+
+The ntfy topic is public: anyone who knows its name reads every page. So a page is built from fixed words in the code
+plus values that went through a guard here (counts, closed-set words, reason codes, dates, times, R and %). `scrub`
+is the last line of defence and removes anything that looks like:
+
+  * a URL, an e-mail address or a host path;
+  * a dollar amount, or a decimal number that is not an R multiple or a percentage (a price);
+  * a stock symbol (an upper-case word of 1 to 6 letters, a cashtag) or an OCC option symbol;
+  * an account number (any token of 6+ letters and digits with at least 4 digits).
+
+Reason codes survive because pages carry them in lower case (`code()`); upper-case words outside `ALLOWED_CAPS` are
+treated as symbols. What is left is cut to the page character set and length.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import math
+import re
+from collections.abc import Collection
+from decimal import Decimal
+from typing import Final
+
+TITLE_MAX: Final = 120
+MESSAGE_MAX: Final = 1000
+PAGE_CHARS: Final = re.compile(r"[A-Za-z0-9 .,:;()'+%/_>?*-]*")
+ALLOWED_CAPS: Final = frozenset({"ET", "UTC", "NY", "OK", "QD", "API", "SLO", "HTTP", "SIP", "OPRA", "OTO"})
+
+_URL: Final = re.compile(r"\b[a-z][a-z0-9+.-]*://\S+", re.I)
+_EMAIL: Final = re.compile(r"\S+@\S+")
+_PATH: Final = re.compile(r"(?<![\w.])/[\w.-]+(?:/[\w.-]+)+")
+_MONEY: Final = re.compile(r"(?:US|AU|A)?\$\s?-?\d[\d,]*(?:\.\d+)?|\b\d[\d,]*(?:\.\d+)?\s?(?:USD|AUD|dollars?)\b", re.I)
+_CASHTAG: Final = re.compile(r"\$[A-Za-z][A-Za-z.]{0,9}")
+_OCC: Final = re.compile(r"\b[A-Z]{1,6}\s?\d{6}[CP]\d{8}\b")
+_ALNUM: Final = re.compile(r"[A-Za-z0-9]{6,}")
+_DECIMAL: Final = re.compile(r"(?<![\w.])[-+]?\d[\d,]*\.\d+(?![\d.]*\s?[R%])(?![\w.])")
+_PRICE_WORD: Final = re.compile(r"(?:@|\bat|\bpx|\bprice|\blimit|\bstop)\s*[-+]?(?>\d[\d,]*(?:\.\d+)?)(?![:\d])", re.I)
+_CAPS: Final = re.compile(r"\b[A-Z]{1,6}(?:\.[A-Z])?\b")
+_SPACES: Final = re.compile(r"\s+")
+_NOT_PAGE: Final = re.compile(r"[^A-Za-z0-9 .,:;()'+%/_>?*-]")
+
+
+def _account_like(m: re.Match[str]) -> str:
+    tok = m.group(0)
+    return "(id)" if sum(c.isdigit() for c in tok) >= 4 else tok
+
+
+def _caps(m: re.Match[str]) -> str:
+    return m.group(0) if m.group(0) in ALLOWED_CAPS else "(sym)"
+
+
+def _pass(t: str) -> str:
+    t = _URL.sub("(url)", t)
+    t = _EMAIL.sub("(addr)", t)
+    t = _PATH.sub("(path)", t)
+    t = _MONEY.sub("(usd)", t)
+    t = _CASHTAG.sub("(sym)", t)
+    t = _OCC.sub("(sym)", t)
+    t = _ALNUM.sub(_account_like, t)
+    t = _PRICE_WORD.sub("(n)", t)
+    t = _DECIMAL.sub("(n)", t)
+    t = _CAPS.sub(_caps, t)
+    t = _NOT_PAGE.sub(" ", t)
+    return _SPACES.sub(" ", t).strip()
+
+
+def scrub(text: object) -> str:
+    """`text` with every URL, amount, price, symbol and account-like token removed, cut to the page characters.
+
+    Non-ASCII characters become spaces first (so no Unicode letter can hide a symbol from a word boundary), and the
+    passes repeat until nothing changes, so the result is a fixed point: `scrub(scrub(x)) == scrub(x)`."""
+    if not isinstance(text, str):
+        return ""
+    t = "".join(c if c.isascii() else " " for c in text)
+    for _ in range(8):
+        nxt = _pass(t)
+        if nxt == t:
+            return t
+        t = nxt
+    return ""  # does not settle: send nothing rather than something unchecked
+
+
+def render(title: str, message: str) -> tuple[str, str]:
+    """What is actually sent for a title and a message."""
+    return scrub(title)[:TITLE_MAX], scrub(message)[:MESSAGE_MAX]
+
+
+def is_page_safe(text: object) -> bool:
+    return isinstance(text, str) and scrub(text) == text and bool(PAGE_CHARS.fullmatch(text))
+
+
+# ---- guards: the only way a value that is not a fixed word gets into a page --------------------------------------
+_COUNT_MAX: Final = 100_000
+_CODE: Final = re.compile(r"[A-Z0-9_]{2,32}")
+_IDENT: Final = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,60}")
+_DAY: Final = re.compile(r"\d{4}-\d{2}-\d{2}")
+_HHMM: Final = re.compile(r"\d{2}:\d{2}")
+
+
+def count(x: object) -> str:
+    """A whole number below 100000 (a count, an exit code), or "?". Larger numbers read like account ids."""
+    if isinstance(x, bool) or not isinstance(x, int) or abs(x) >= _COUNT_MAX:
+        return "?"
+    return str(x)
+
+
+def word(x: object, allowed: Collection[str], other: str = "other") -> str:
+    """`x` when it is one of the closed set `allowed`, else `other`."""
+    return x if type(x) is str and x in allowed and is_page_safe(x) else other
+
+
+def code(x: object) -> str:
+    """A reason code (`JOURNAL_FAILURE`) in page form (`journal_failure`), or "unknown"."""
+    return x.lower() if type(x) is str and _CODE.fullmatch(x) else "unknown"
+
+
+def day(x: object) -> str:
+    if isinstance(x, dt.datetime):
+        return x.date().isoformat()
+    if isinstance(x, dt.date):
+        return x.isoformat()
+    return x if type(x) is str and _DAY.fullmatch(x) else "unknown date"
+
+
+def hhmm(x: object) -> str:
+    if isinstance(x, dt.datetime | dt.time):
+        return f"{x.hour:02d}:{x.minute:02d}"
+    return x if type(x) is str and _HHMM.fullmatch(x) else "?"
+
+
+def exc_name(e: object) -> str:
+    """An exception's class name, never its text (which can hold a path, a URL or a remote's answer)."""
+    name = type(e).__name__ if isinstance(e, BaseException) else ""
+    return name if _IDENT.fullmatch(name) else "an error"
+
+
+def r_multiple(x: object) -> str:
+    """An R multiple, `+1.25R`. Never a price or an amount."""
+    if isinstance(x, bool) or not isinstance(x, int | float | Decimal):
+        return "?"
+    f = float(x)
+    if not math.isfinite(f) or abs(f) >= 1000:
+        return "?"
+    out = f"{f:+.2f}"
+    return ("+0.00" if out in ("-0.00", "+0.00") else out) + "R"
+
+
+def pct(x: object) -> str:
+    """A fraction as a whole percentage, `-3%`."""
+    if isinstance(x, bool) or not isinstance(x, int | float | Decimal):
+        return "?"
+    f = float(x)
+    if not math.isfinite(f) or abs(f) >= 100:
+        return "?"
+    out = f"{f:+.0%}"
+    return "+0%" if out in ("-0%", "+0%") else out
