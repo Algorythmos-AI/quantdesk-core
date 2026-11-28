@@ -8,9 +8,15 @@ reordering of any line but the last breaks the chain at the next line, and `veri
 An edit to the *last* line, or a cut of the tail, cannot be seen from inside the file. That is what `anchor` is for:
 record its digest off the host (the api stores it with each snapshot) and check it later with `verify_anchor`.
 
+A journal is expected to exist (review R1). `create` starts one: it writes the genesis line to a temporary file,
+fsyncs it, links it into place only if nothing is there yet, and fsyncs the folder. After that, a missing or empty
+journal is a BREAK, not an empty chain: `verify_chain` reports it, `assert_chain` raises, `anchor` refuses, and
+`append` refuses to recreate it. So a lost volume, a wrong path, a deletion or a truncation stops arming instead of
+passing silently, and an off-host anchor taken earlier no longer verifies.
+
 Failing closed (audit H4, the PR #713/#717 lesson):
 
-  * `append` fsyncs the line (and, when it creates the file, the folder) before it returns. It never swallows an
+  * `append` fsyncs the line before it returns; `create` also fsyncs the folder. It never swallows an
     exception: every failure, a full disk or an unserialisable value alike, is raised as `LedgerWriteError`.
   * A caller that gets `LedgerWriteError` MUST stop entries at once (disarm with `JOURNAL_FAILURE`) and page. It may
     keep managing exits and protection: those are journalled again when the journal is back.
@@ -35,7 +41,7 @@ from quantdesk_core.ids import IdError, canonical_json
 GENESIS: Final = "0" * 64
 CHAIN_KEY: Final = "prev_sha256"
 TAIL: Final = 65_536
-_ANCHOR_RE: Final = re.compile(r"(\d+):([0-9a-f]{64})")
+_ANCHOR_RE: Final = re.compile(r"([1-9][0-9]*):([0-9a-f]{64})", re.ASCII)
 
 
 class LedgerWriteError(FailClosedError):
@@ -98,40 +104,72 @@ def _fsync_dir(directory: Path) -> None:
         os.close(fd)
 
 
+def _record(rec: Mapping[str, Any], prev: str) -> bytes:
+    if CHAIN_KEY in rec:
+        raise LedgerWriteError(f"the record already carries {CHAIN_KEY}")
+    try:
+        body = dict(rec)
+    except (TypeError, ValueError) as e:
+        raise LedgerWriteError("the record is not a mapping") from e
+    body[CHAIN_KEY] = prev
+    return canonical_json(body).encode("utf-8")
+
+
+def _fail(e: BaseException) -> LedgerWriteError:
+    if isinstance(e, LedgerWriteError):
+        return e
+    if isinstance(e, IdError):
+        return LedgerWriteError("the record has no canonical JSON form")
+    return LedgerWriteError(f"write failed ({e.__class__.__name__})")
+
+
+def create(path: Path, rec: Mapping[str, Any]) -> str:
+    """Start a new journal at `path` with `rec` as its genesis line. Refuses (LedgerWriteError) when anything is
+    already at `path`, an empty file included: a journal is never silently restarted."""
+    tmp = path.parent / f".{path.name}.{os.getpid()}.{id(rec):x}.genesis"
+    try:
+        line = _record(rec, GENESIS)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tmp.open("xb") as fh:
+            fh.write(line + b"\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        try:
+            os.link(tmp, path)  # atomic, and fails if anything is already there
+        except FileExistsError as e:
+            raise LedgerWriteError("a journal already exists at this path") from e
+        _fsync_dir(path.parent)
+        return line.decode("utf-8")
+    except Exception as e:  # every failure becomes the one fail-closed error
+        raise _fail(e) from e
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def append(path: Path, rec: Mapping[str, Any]) -> str:
     """Append `rec` as one chained line, fsynced before returning. Returns the line written (without newline).
 
-    Raises LedgerWriteError on ANY failure; see the module docstring for what the caller must then do."""
+    The journal must exist and hold at least its genesis line (`create`). Raises LedgerWriteError on ANY failure,
+    a missing or empty journal included; see the module docstring for what the caller must then do."""
     try:
-        if CHAIN_KEY in rec:
-            raise LedgerWriteError(f"the record already carries {CHAIN_KEY}")
-        try:
-            body = dict(rec)
-        except (TypeError, ValueError) as e:
-            raise LedgerWriteError("the record is not a mapping") from e
-        created = not path.exists()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("a+b") as fh:
+        with path.open("r+b") as fh:  # never creates: a missing journal is refused, not restarted
             fcntl.flock(fh, fcntl.LOCK_EX)
             try:
                 last = _last_line(fh)
-                body[CHAIN_KEY] = GENESIS if last is None else _sha(last)
-                line = canonical_json(body)
+                if last is None:
+                    raise LedgerWriteError("the journal is empty")
+                line = _record(rec, _sha(last))
                 fh.seek(0, os.SEEK_END)
-                fh.write(line.encode("utf-8") + b"\n")
+                fh.write(line + b"\n")
                 fh.flush()
                 os.fsync(fh.fileno())
             finally:
                 fcntl.flock(fh, fcntl.LOCK_UN)
-        if created:
-            _fsync_dir(path.parent)
-        return line
-    except LedgerWriteError:
-        raise
-    except IdError as e:
-        raise LedgerWriteError("the record has no canonical JSON form") from e
-    except Exception as e:  # every failure, whatever its type, becomes the one fail-closed error
-        raise LedgerWriteError(f"write failed ({e.__class__.__name__})") from e
+        return line.decode("utf-8")
+    except FileNotFoundError as e:
+        raise LedgerWriteError("the journal is missing") from e
+    except Exception as e:  # every failure becomes the one fail-closed error
+        raise _fail(e) from e
 
 
 def _lines(data: bytes) -> tuple[list[bytes], bool]:
@@ -146,16 +184,19 @@ def _lines(data: bytes) -> tuple[list[bytes], bool]:
 
 
 def verify_chain(path: Path) -> list[str]:
-    """Every break in the file's chain; empty when intact. A missing file is an empty, intact chain.
+    """Every break in the journal's chain; empty only when it exists, holds lines and is intact.
 
-    Breaks: a line that is not a JSON object, an empty line, a line whose prev_sha256 is missing or does not match
-    the previous line, a first line that is not GENESIS, and a last line with no newline (torn)."""
-    if not path.exists():
-        return []
+    Breaks: a missing or empty journal (review R1), a line that is not a JSON object, an empty line, a line whose
+    prev_sha256 is missing or does not match the previous line, a first line that is not GENESIS, and a last line
+    with no newline (torn), even when that line is complete JSON."""
     try:
         data = _read_locked(path)
+    except FileNotFoundError:
+        return ["missing"]
     except OSError as e:
         return [f"unreadable ({e.__class__.__name__})"]
+    if not data:
+        return ["empty"]
     lines, ends = _lines(data)
     out: list[str] = []
     prev = GENESIS
@@ -182,25 +223,24 @@ def assert_chain(path: Path) -> None:
 
 
 def anchor(path: Path) -> str:
-    """`<line count>:<sha256 of the last line>` (`0:GENESIS` for an empty or missing file). Store it off the host."""
-    if not path.exists():
-        return f"0:{GENESIS}"
+    """`<line count>:<sha256 of the last line>` of an intact journal. Store it off the host. Raises LedgerChainError
+    for a missing, empty or broken journal: there is nothing trustworthy to anchor (review R1)."""
+    assert_chain(path)
     try:
         lines, _ = _lines(_read_locked(path))
     except OSError as e:
         raise LedgerChainError(f"unreadable ({e.__class__.__name__})") from e
-    return f"{len(lines)}:{_sha(lines[-1]) if lines else GENESIS}"
+    return f"{len(lines)}:{_sha(lines[-1])}"
 
 
 def verify_anchor(path: Path, digest: str) -> bool:
-    """True when the file still holds, as line n, the line it held when `anchor` returned `digest`, and its chain
-    is intact. With the chain this proves lines 1..n are unchanged; lines after n are new."""
+    """True when the journal is intact and still holds, as line n, the line it held when `anchor` returned `digest`.
+    With the chain this proves lines 1..n are unchanged; lines after n are new. A missing or empty journal never
+    verifies."""
     m = _ANCHOR_RE.fullmatch(digest) if isinstance(digest, str) else None
     if m is None or verify_chain(path):
         return False
     n, head = int(m.group(1)), m.group(2)
-    if n == 0:
-        return head == GENESIS
     try:
         lines, _ = _lines(_read_locked(path))
     except OSError:
@@ -209,9 +249,7 @@ def verify_anchor(path: Path, digest: str) -> bool:
 
 
 def read(path: Path) -> list[dict[str, Any]]:
-    """Every record, after `assert_chain`. Raises LedgerChainError on a broken chain."""
+    """Every record, after `assert_chain`. Raises LedgerChainError on a missing, empty or broken journal."""
     assert_chain(path)
-    if not path.exists():
-        return []
     lines, _ = _lines(_read_locked(path))
     return [json.loads(x) for x in lines]

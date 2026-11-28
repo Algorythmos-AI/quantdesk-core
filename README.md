@@ -8,7 +8,7 @@ cannot drift between services.
 |---|---|
 | `contracts/` | JSON Schemas (draft 2020-12, closed objects) for intents, order events, control records, snapshots, health and the routines' ingest documents, with `contracts.lock.json`. See `contracts/README.md`. |
 | `quantdesk_core.safety` | `ArmingRecord`, `assert_armed` (expiry, environment, account), the fail-closed live flag (#715), `AccountPolicy` allow and deny lists from config, `DisarmReason`. |
-| `quantdesk_core.ledger` | Hash-chained, fsynced JSONL journal; `verify_chain`, `anchor`, `verify_anchor`; `LedgerWriteError` (fail closed, H4). |
+| `quantdesk_core.ledger` | Hash-chained, fsynced JSONL journal; `create` starts one, and a missing or empty journal is a break; `verify_chain`, `anchor`, `verify_anchor`; `LedgerWriteError` (fail closed, H4). |
 | `quantdesk_core.ids` | `canonical_json`, deterministic `intent_id`, client order ids, `compare_terms` for duplicates (H3). |
 | `quantdesk_core.clock` | `ny_now`, an injected broker calendar with coverage and half days (no weekday fallback, M4), expiry days (H8), `SkewMonitor`, strict macro rows (#725). |
 | `quantdesk_core.config` | `Environment` (only `live`), `base_url_for` (the one place for hosts, M1), secrets from `/run/secrets` files only. |
