@@ -1,0 +1,41 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tag matches the package version
+        run: |
+          v=$(python -c "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          test "v$v" = "${GITHUB_REF_NAME}"
+      - name: Contracts match the lock
+        run: python scripts/contracts_hash.py --check
+      - name: Build the wheel (hash-locked build backend)
+        run: |
+          python -m pip install --require-hashes -r requirements-build.txt
+          python -m pip wheel --no-deps --no-build-isolation -w dist .
+          sha256sum dist/*.whl > dist/SHA256SUMS
+      - name: Contracts bundle
+        run: |
+          mkdir -p bundle/contracts
+          cp contracts/*.schema.json contracts/contracts.lock.json contracts/README.md bundle/contracts/
+          cp scripts/contracts_hash.py bundle/contracts/
+          tar -C bundle -czf "dist/quantdesk-contracts-${GITHUB_REF_NAME}.tar.gz" contracts
+          (cd dist && sha256sum "quantdesk-contracts-${GITHUB_REF_NAME}.tar.gz" >> SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quantdesk-core-${{ github.ref_name }}
+          path: dist/
+          if-no-files-found: error

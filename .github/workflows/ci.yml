@@ -1,0 +1,104 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [integration, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v5
+      - name: Install (hash-locked)
+        run: |
+          uv venv .venv --python 3.12
+          uv pip install --python .venv/bin/python --require-hashes -r requirements-dev.txt
+      - name: Lint
+        run: make lint VENV=.venv
+      - name: Typecheck (mypy --strict)
+        run: make typecheck VENV=.venv
+      - name: Test (network blocked by tests/conftest.py)
+        run: make test VENV=.venv
+      - name: Contract hash check
+        run: make contracts VENV=.venv
+      - name: No test doubles in shipped source
+        run: make doubles VENV=.venv
+
+  image:
+    name: image
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/algorythmos-ai/quantdesk-core
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: quantdesk-core:ci
+      - name: Image runs its own contracts check
+        run: docker run --rm quantdesk-core:ci
+      - name: No tests and no test doubles in the image
+        run: |
+          site=$(docker run --rm --entrypoint python quantdesk-core:ci -I -c "import quantdesk_core, os; print(os.path.dirname(quantdesk_core.__file__))")
+          docker run --rm --entrypoint python -v "$PWD/scripts:/chk:ro" quantdesk-core:ci -I /chk/check_no_test_doubles.py "$site"
+          if docker run --rm --entrypoint python quantdesk-core:ci -I -c "import tests" 2>/dev/null; then
+            echo "a tests package is importable in the image" >&2; exit 1
+          fi
+      - name: Trivy scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: quantdesk-core:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: SBOM (syft)
+        uses: anchore/sbom-action@v0
+        with:
+          image: quantdesk-core:ci
+          format: spdx-json
+          output-file: sbom.spdx.json
+          upload-artifact: true
+      - name: Log in to GHCR
+        if: github.event_name == 'push'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push
+        if: github.event_name == 'push'
+        id: push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ github.ref_name }}
+            ${{ env.IMAGE }}:sha-${{ github.sha }}
+      - name: Digest in the job summary
+        if: github.event_name == 'push'
+        run: |
+          echo "### Image" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`${IMAGE}@${{ steps.push.outputs.digest }}\`" >> "$GITHUB_STEP_SUMMARY"
