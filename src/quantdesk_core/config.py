@@ -7,18 +7,27 @@
     files are never read for them, whatever their names: `FileSecrets` lists no source but the secret files.
 
 No function here prints, logs or returns a secret except as a `SecretStr`.
+
+HTTP clients: every client core builds comes from `http_client`, with `trust_env=False` (no proxy, CA bundle or
+netrc from the environment), `follow_redirects=False`, and the httpx/httpcore loggers held at WARNING so a URL that
+carries a key (a healthchecks ping) never reaches a log. The egress proxy is the one network input, and the caller
+passes it explicitly (`proxy=`), validated by `internal_proxy_url`.
 """
 
 from __future__ import annotations
 
 import enum
+import logging
 import re
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, Final, Self
 from urllib.parse import urlsplit
 
+import httpx
 from pydantic import SecretStr, ValidationError
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
+from pydantic_settings.exceptions import SettingsError
 
 from quantdesk_core.errors import FailClosedError
 
@@ -51,23 +60,75 @@ class Host(enum.StrEnum):
 
 
 # The broker's live endpoints (Alpaca). The only place a broker host appears in this library.
-HOSTS: Final[dict[Environment, dict[Host, str]]] = {
-    Environment.LIVE: {
-        Host.TRADING: "https://api.alpaca.markets",
-        Host.TRADING_STREAM: "wss://api.alpaca.markets/stream",
-        Host.DATA: "https://data.alpaca.markets",
-        Host.DATA_STREAM_SIP: "wss://stream.data.alpaca.markets/v2/sip",
-        Host.DATA_STREAM_OPRA: "wss://stream.data.alpaca.markets/v1beta1/opra",
-    },
-}
+# Read-only at both levels, so no importer can retarget a live host at runtime (review R17).
+HOSTS: Final = MappingProxyType(
+    {
+        Environment.LIVE: MappingProxyType(
+            {
+                Host.TRADING: "https://api.alpaca.markets",
+                Host.TRADING_STREAM: "wss://api.alpaca.markets/stream",
+                Host.DATA: "https://data.alpaca.markets",
+                Host.DATA_STREAM_SIP: "wss://stream.data.alpaca.markets/v2/sip",
+                Host.DATA_STREAM_OPRA: "wss://stream.data.alpaca.markets/v1beta1/opra",
+            }
+        ),
+    }
+)
+_LABEL: Final = re.compile(r"[a-z][a-z0-9-]{0,62}", re.ASCII)
+_RESERVED_LABELS: Final = frozenset({"localhost", "metadata"})
+
+
+def https_url(url: str) -> str:
+    """`url` when it is plain https with a host (a path is allowed; no user part, query or fragment)."""
+    p = urlsplit(url) if isinstance(url, str) else None
+    if p is None or p.scheme != "https" or not p.hostname or p.username or p.password or p.query or p.fragment:
+        raise ValueError("not a plain https URL")
+    return url.rstrip("/")
 
 
 def https_origin(url: str) -> str:
-    """`url` when it is a plain https origin (no user part, query or fragment); ValueError otherwise."""
-    p = urlsplit(url)
-    if p.scheme != "https" or not p.hostname or p.username or p.password or p.query or p.fragment:
-        raise ValueError("not a plain https URL")
+    """`url` when it is an https origin: scheme, host and optional port, nothing else (review R18)."""
+    u = https_url(url)
+    if urlsplit(u).path not in ("", "/"):
+        raise ValueError("an origin has no path")
+    return u
+
+
+def internal_label(host: object) -> str:
+    """`host` when it is one DNS label naming a service on the internal network: starts with a letter (so never a
+    numeric or hex IP), lower case, and not `localhost` or `metadata` (review R12). ValueError otherwise."""
+    if not isinstance(host, str) or not _LABEL.fullmatch(host) or host in _RESERVED_LABELS:
+        raise ValueError("not an internal service name")
+    return host
+
+
+def internal_proxy_url(url: str) -> str:
+    """The egress proxy: `http://<service label>:<port>` and nothing else."""
+    p = urlsplit(url) if isinstance(url, str) else None
+    if p is None or p.scheme != "http" or p.username or p.password or p.query or p.fragment or p.path not in ("", "/"):
+        raise ValueError("not an internal proxy URL")
+    internal_label(p.hostname)
+    if p.port is None:
+        raise ValueError("a proxy needs a port")
     return url.rstrip("/")
+
+
+def quiet_http_logs() -> None:
+    """Hold httpx and httpcore at WARNING: their INFO and DEBUG lines print request URLs, and a healthchecks URL
+    holds its ping key (review R6)."""
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
+
+
+def http_client(timeout_s: float, proxy: str | None = None) -> httpx.Client:
+    """The one way core builds an HTTP client: no environment, no redirects, quiet logs (reviews R6, R7)."""
+    quiet_http_logs()
+    return httpx.Client(
+        timeout=timeout_s,
+        follow_redirects=False,
+        trust_env=False,
+        proxy=internal_proxy_url(proxy) if proxy is not None else None,
+    )
 
 
 def base_url_for(env: Environment, host: Host = Host.TRADING) -> str:
@@ -109,6 +170,8 @@ class FileSecrets(BaseSettings):
         except ValidationError as e:
             fields = sorted({str(err["loc"][0]) for err in e.errors() if err.get("loc")})
             raise ConfigError("SECRET_MISSING", ",".join(fields)) from None
+        except (SettingsError, ValueError, OSError) as e:  # a secret file that is not UTF-8 (review R16)
+            raise ConfigError("SECRET_UNREADABLE", e.__class__.__name__) from None
         empty = [n for n in cls.model_fields if _is_empty(getattr(out, n))]
         if empty:
             raise ConfigError("SECRET_EMPTY", ",".join(empty))
@@ -131,7 +194,7 @@ def read_secret(name: str, secrets_dir: Path = SECRETS_DIR) -> SecretStr:
         if p.is_symlink() or not p.is_file():
             raise ConfigError("SECRET_MISSING", name)
         value = p.read_text(encoding="utf-8").strip()
-    except OSError as e:
+    except (OSError, ValueError) as e:  # UnicodeDecodeError is a ValueError
         raise ConfigError("SECRET_UNREADABLE", name) from e
     if not value:
         raise ConfigError("SECRET_EMPTY", name)

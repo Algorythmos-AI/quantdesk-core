@@ -71,7 +71,8 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "BLE", "RUF", "PL", "SIM", "DTZ", 
 ignore = ["PLR0913", "PLR2004", "PLR0911", "PLR0912", "S101"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S", "PLR", "DTZ001", "PTH"]
+"tests/**" = ["S", "PLR", "DTZ001", "PTH", "PLC0415", "RUF001"]  # deliberate hostile Unicode, local imports
+"scripts/pattern_cases.py" = ["RUF001"]
 
 [tool.ruff.lint.pycodestyle]
 max-line-length = 240   # the one-line "Ported from" provenance headers; code itself stays within line-length

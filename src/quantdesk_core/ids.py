@@ -27,8 +27,10 @@ from quantdesk_core.errors import FailClosedError
 
 PREFIX: Final = "qd"
 ENGINE_RE: Final = re.compile(r"[a-z][a-z0-9_]{1,23}")
-INTENT_ID_RE: Final = re.compile(r"qd-([a-z][a-z0-9_]{1,23})-(\d{8})-([0-9a-f]{16})")
-CLIENT_ORDER_ID_RE: Final = re.compile(r"(qd-[a-z][a-z0-9_]{1,23}-\d{8}-[0-9a-f]{16})-([epxf])(\d{1,3})")
+INTENT_ID_RE: Final = re.compile(r"qd-([a-z][a-z0-9_]{1,23})-([0-9]{8})-([0-9a-f]{16})", re.ASCII)
+CLIENT_ORDER_ID_RE: Final = re.compile(
+    r"(qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16})-([epxf])(0|[1-9][0-9]{0,2})", re.ASCII
+)
 LEGS: Final = {"entry": "e", "protect": "p", "exit": "x", "flatten": "f"}
 VOLATILE: Final = frozenset({"intent_id", "created_at"})  # not terms: excluded from the id and from comparison
 _INT_FLOAT_MAX: Final = 2**53
@@ -48,10 +50,8 @@ def _norm(x: object, path: str) -> Any:
     if isinstance(x, float):
         if not math.isfinite(x):
             raise IdError("ID_NOT_CANONICAL", f"{path or '$'}: not a finite number")
-        if x == 0.0:
-            return 0  # -0.0 and 0.0 are one value
         if x.is_integer() and abs(x) < _INT_FLOAT_MAX:
-            return int(x)  # 5.0 and 5 are one value (JSON readers agree)
+            return int(x)  # 5.0 and 5, and -0.0 and 0, are one value (JSON readers agree)
         return x
     if isinstance(x, Mapping):
         out: dict[str, Any] = {}
@@ -117,12 +117,19 @@ def parse_intent_id(value: str) -> tuple[str, dt.date, str]:
     return m.group(1), day, m.group(3)
 
 
-def verify_intent_id(intent: Mapping[str, Any]) -> str:
-    """Recompute the id from the intent's own terms and the date in its id; raise unless they agree."""
+def verify_intent_id(intent: Mapping[str, Any], session_date: dt.date | None = None) -> str:
+    """Recompute the id from the intent's own terms and the date in its id; raise unless they agree. With
+    `session_date` (today's New York session), an id dated any other day is refused too (review R21).
+
+    The id covers every term, `risk.decision_ts` and `decision_price` included: an engine must persist a decision
+    and re-send it unchanged after a restart, or the gateway sees a new intent. The gateway keeps its own second
+    duplicate key (engine, symbol, kind, session) for that case."""
     given = intent.get("intent_id")
     if not isinstance(given, str):
         raise IdError("ID_MALFORMED")
     engine, day, _ = parse_intent_id(given)
+    if session_date is not None and day != session_date:
+        raise IdError("ID_DATE_MISMATCH")
     if engine != intent.get("engine"):
         raise IdError("ID_ENGINE_MISMATCH")
     if intent_id_for(intent, day) != given:
@@ -147,7 +154,11 @@ def is_ours(client_order_id_value: str | None, engine: str | None = None) -> boo
     m = CLIENT_ORDER_ID_RE.fullmatch(client_order_id_value)
     if m is None:
         return False
-    return engine is None or parse_intent_id(m.group(1))[0] == engine
+    try:
+        own_engine = parse_intent_id(m.group(1))[0]  # also refuses an impossible date (review R20)
+    except IdError:
+        return False
+    return engine is None or own_engine == engine
 
 
 def _diff(a: Any, b: Any, path: str, out: list[str]) -> None:

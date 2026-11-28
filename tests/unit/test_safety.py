@@ -227,3 +227,22 @@ def test_disarm_reasons_match_the_control_contract() -> None:
 def test_mask_account_keeps_three_characters() -> None:
     assert mask_account(FAKE_LIVE_ACCOUNT) == "acct…111"
     assert mask_account("") == "acct…?"
+
+
+@pytest.mark.parametrize(
+    ("issued", "expires"),
+    [
+        ("2026-12-01T15:00:00-05:00", "2026-12-02T14:00:00-05:00"),  # next morning
+        ("2026-12-01T09:00:00-05:00", "2026-12-01T16:31:00-05:00"),  # after 16:30 NY
+        ("2026-12-01T23:00:00-05:00", "2026-12-02T00:30:00-05:00"),  # across midnight
+        ("2026-12-01T13:00:00+00:00", "2026-12-01T22:00:00+00:00"),  # 17:00 NY, written in UTC
+    ],
+)
+def test_r22_arming_ends_on_its_new_york_day_by_16_30(issued: str, expires: str) -> None:
+    with pytest.raises(ArmingError):
+        ArmingRecord.from_dict(arm_doc(issued_at=issued, expires_at=expires))
+
+
+def test_r22_arming_until_16_30_ny_is_accepted() -> None:
+    rec = ArmingRecord.from_dict(arm_doc(issued_at="2026-12-01T13:00:00+00:00", expires_at="2026-12-01T21:30:00Z"))
+    assert rec.expires_at.hour == 21

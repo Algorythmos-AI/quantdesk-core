@@ -4,8 +4,12 @@
   * Every title and message goes through `sanitise.render` before it is sent, spooled or recorded (#637).
   * Alerts fire on state transitions: `fire(key)` sends only when `key` was not already firing; `resolve(key)` sends
     a recovery only when it was; `once_per_day` is keyed by the New York date.
-  * Delivery never raises. When ntfy cannot be reached the page goes to a spool that the next call flushes, oldest
-    first. Priority 1-3 pages older than a day are dropped; priority 4-5 pages are kept for a week. At most 200.
+  * Delivery never raises for priority 1-4. When ntfy cannot be reached the page goes to a spool that the next call
+    flushes, oldest first. A priority-5 page that can be neither delivered nor spooled raises `PageLostError`, so the
+    caller fails closed (review R11). A key is latched as firing only after its page was delivered or spooled, so a
+    lost page is retried by the next `fire`.
+  * ntfy gets the topic inside a JSON body POSTed to the server's root, never in the URL, and every client is built
+    by `config.http_client` (no environment, no redirects, quiet httpx logs), so no key reaches a log (reviews R6, R7). Priority 1-3 pages older than a day are dropped; priority 4-5 pages are kept for a week. At most 200.
   * `Pager` puts pages on a bounded queue drained by one thread, so a slow ntfy can never delay an exit.
   * The topic is a secret file (`qd_ntfy_topic`); nothing is read from the environment by this library.
   * Relay mode, for services with no egress (the engines): when the caller passes `relay_url` (the value of the
@@ -38,7 +42,8 @@ import httpx
 from pydantic import SecretStr
 
 from quantdesk_core.clock import ET
-from quantdesk_core.config import SECRETS_DIR, FileSecrets, https_origin
+from quantdesk_core.config import SECRETS_DIR, FileSecrets, http_client, https_origin, internal_label
+from quantdesk_core.errors import FailClosedError
 from quantdesk_core.publish import PublishSecrets, signed_headers
 from quantdesk_core.sanitise import render, scrub
 
@@ -56,17 +61,21 @@ class AlertSecrets(FileSecrets):
     qd_ntfy_topic: SecretStr
 
 
+class PageLostError(FailClosedError):
+    """A priority-5 page could be neither delivered nor spooled. The caller must fail closed (stop entries)."""
+
+    def __init__(self) -> None:
+        super().__init__("PAGE_LOST")
+
+
 def internal_relay_url(url: str) -> str:
-    """`url` when it is an internal relay: http or https to a single-label host (a compose service name such as
-    `api`), optional port, a path, and no user part, query or fragment. ValueError otherwise, so a relay can never
-    point outside the internal network."""
+    """`url` when it is an internal relay: http or https to one DNS label that names a service (`api`; never a
+    numeric or hex IP, `localhost` or `metadata`, review R12), an optional port, a path, and no user part, query or
+    fragment. ValueError otherwise, so a relay can never point outside the internal network."""
     p = urlsplit(url) if isinstance(url, str) else None
     if (
         p is None
         or p.scheme not in ("http", "https")
-        or not p.hostname
-        or "." in p.hostname
-        or ":" in p.hostname
         or p.username
         or p.password
         or p.query
@@ -74,6 +83,8 @@ def internal_relay_url(url: str) -> str:
         or not p.path.startswith("/")
     ):
         raise ValueError("not an internal relay URL")
+    internal_label(p.hostname)
+    _ = p.port  # raises ValueError for a port that is not a number
     return url
 
 
@@ -132,6 +143,7 @@ class Alerts:
         relay_key_id: str | None = None,
         relay_key: SecretStr | None = None,
         clock: Callable[[], float] = time.time,
+        proxy: str | None = None,
     ) -> None:
         """Direct ntfy (`topic` set, `relay_url` None) or relay mode (`relay_url`, `relay_key_id` and `relay_key`
         set; `topic` may be None)."""
@@ -142,16 +154,18 @@ class Alerts:
         if self.relay_url is not None:
             if relay_key_id is None or relay_key is None:
                 raise ValueError("a relay needs the publish key id and key: its POSTs are signed")
-            signed_headers(b"", relay_key_id, relay_key, 0)  # checks the key id now, not at the first page
+            signed_headers(b"", relay_key_id, relay_key, 1_000_000_000)  # checks the key id now, not at the first page
         self._relay_key_id, self._relay_key = relay_key_id, relay_key
         self._clock = clock
         self._topic = topic
         self.server = https_origin(server)
-        self._client = client or httpx.Client(timeout=SEND_TIMEOUT_S, follow_redirects=False)
+        self._client = client or http_client(SEND_TIMEOUT_S, proxy)
 
     @classmethod
-    def from_secrets(cls, root: Path, secrets_dir: Path = SECRETS_DIR, server: str = DEFAULT_SERVER) -> Alerts:
-        return cls(root, AlertSecrets.load(secrets_dir).qd_ntfy_topic, server)
+    def from_secrets(
+        cls, root: Path, secrets_dir: Path = SECRETS_DIR, server: str = DEFAULT_SERVER, proxy: str | None = None
+    ) -> Alerts:
+        return cls(root, AlertSecrets.load(secrets_dir).qd_ntfy_topic, server, proxy=proxy)
 
     @classmethod
     def for_relay(
@@ -177,13 +191,14 @@ class Alerts:
             return self._post_relay(msg)
         if self._topic is None:
             return False
-        headers = {"Title": msg["title"], "Priority": str(msg["priority"])}
+        body = {
+            "topic": self._topic.get_secret_value(),
+            "title": msg["title"],
+            "message": msg["message"],
+            "priority": msg["priority"],
+        }
         try:
-            r = self._client.post(
-                f"{self.server}/{self._topic.get_secret_value()}",
-                content=msg["message"].encode("utf-8"),
-                headers=headers,
-            )
+            r = self._client.post(f"{self.server}/", json=body)
         except Exception:  # noqa: BLE001 — delivery never raises; the page is spooled
             return False
         return 200 <= r.status_code < 300
@@ -210,7 +225,12 @@ class Alerts:
         return 200 <= r.status_code < 300
 
     def notify(self, title: str, message: str, priority: int = 3, key: str = "page") -> bool:
-        """Send now (after flushing older spooled pages). True when delivered; otherwise it is spooled."""
+        """Send now (after flushing older spooled pages). True when delivered, False when spooled. Raises
+        PageLostError for a priority-5 page that could not be spooled either."""
+        return self._deliver(title, message, priority, key) == "sent"
+
+    def _deliver(self, title: str, message: str, priority: int, key: str) -> str:
+        """ "sent", "spooled" or "lost" (priority 1-4 only; a lost priority-5 page raises PageLostError)."""
         t, m = render(title, message)
         msg: dict[str, Any] = {
             "key": scrub(key)[:KEY_MAX] or "page",
@@ -223,7 +243,7 @@ class Alerts:
         with contextlib.suppress(Exception):  # a broken spool must not stop a new page
             self.flush()
         if self._post(msg):
-            return True
+            return "sent"
         try:
             spool = self.root / "spool"
             spool.mkdir(parents=True, exist_ok=True)
@@ -231,8 +251,10 @@ class Alerts:
             for old in sorted(spool.glob("*.json"))[:-SPOOL_MAX_FILES]:
                 old.unlink(missing_ok=True)
         except OSError:
-            pass
-        return False
+            if msg["priority"] >= 5:
+                raise PageLostError() from None
+            return "lost"
+        return "spooled"
 
     def flush(self) -> int:
         """Deliver spooled pages oldest first, dropping expired ones. Returns the number delivered."""
@@ -267,18 +289,21 @@ class Alerts:
         return sent
 
     def fire(self, key: str, title: str, message: str, priority: int = 4) -> bool:
-        """Page when `key` starts firing. Repeats while it keeps firing are recorded, not sent."""
+        """Page when `key` starts firing; True when the page was delivered or spooled. Repeats while it keeps firing
+        are not sent. The key is latched only after the page was delivered or spooled (review R11), so a lost page
+        leaves it unlatched and the next `fire` tries again. A lost priority-5 page raises PageLostError."""
         try:
             with _locked(self.root):
-                state = _read_state(self.root)
-                cur = state.get(key) or {}
-                if cur.get("firing"):
+                if (_read_state(self.root).get(key) or {}).get("firing"):
                     return False
-                state[key] = {"firing": True, "since": _now().isoformat()}
-                _write_state(self.root, state)
         except OSError:
             pass  # no state: page anyway rather than stay silent
-        self.notify(title, message, priority, key)
+        if self._deliver(title, message, priority, key) == "lost":
+            return False
+        with contextlib.suppress(OSError), _locked(self.root):
+            state = _read_state(self.root)
+            state[key] = {"firing": True, "since": _now().isoformat()}
+            _write_state(self.root, state)
         return True
 
     def resolve(self, key: str, title: str, message: str, priority: int = 2) -> bool:

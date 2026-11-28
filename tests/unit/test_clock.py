@@ -206,3 +206,38 @@ def test_pr725_macro_csv(tmp_path: Path) -> None:
         load_macro_csv(p)
     with pytest.raises(MacroRowError):
         load_macro_csv(tmp_path / "missing.csv")
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        {"date": "2026-11-24", "open": "09:30PM", "close": "16:00"},
+        {"date": "2026-11-24", "open": "09:30", "close": "16:00garbage"},
+        {"date": "2026-11-24", "open": "00:00", "close": "23:59"},
+        {"date": "2026-11-24", "open": "09:00", "close": "16:00"},
+        {"date": "2026-11-24", "open": "09:30", "close": "16:15"},
+    ],
+)
+def test_r14_calendar_rows_are_matched_whole_and_bounded(row: dict[str, str]) -> None:
+    with pytest.raises(CalendarError):
+        Calendar([row], dt.date(2026, 11, 22), dt.date(2026, 11, 30))
+
+
+def test_r15_macro_file_not_utf8_or_without_rows_raises(tmp_path: Path) -> None:
+    p = tmp_path / "macro.csv"
+    p.write_bytes(b"date,time_et,type,severity,policy\n2026-12-09,14:00,cpi,high,skip\xff\n")
+    with pytest.raises(MacroRowError) as e:
+        load_macro_csv(p)
+    assert e.value.codes == ("MACRO_FILE_UNREADABLE",)
+    p.write_text("date,time_et,type,severity,policy\n")
+    with pytest.raises(MacroRowError) as e:
+        load_macro_csv(p)
+    assert e.value.codes == ("MACRO_FILE_EMPTY",)
+
+
+@pytest.mark.parametrize(
+    ("max_s", "max_age_s"), [(float("inf"), 60), (2.5, 60), (0, 60), (1, float("inf")), (float("nan"), 60)]
+)
+def test_r23_skew_monitor_cannot_be_turned_off(max_s: float, max_age_s: float) -> None:
+    with pytest.raises(ValueError):
+        SkewMonitor(max_s=max_s, max_age_s=max_age_s)

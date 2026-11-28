@@ -5,7 +5,9 @@
     https://hc-ping.com/<ping key>/<slug>/fail     failure or refusal (a refusal exits 0 but is not a success)
     https://hc-ping.com/<ping key>/<slug>/start    started
 
-The ping key is a secret file (`qd_hc_ping_key`). Pings never raise and never block longer than the timeout. Bodies
+The ping key is a secret file (`qd_hc_ping_key`). healthchecks.io takes it only in the URL path, so the URL is built
+as an `httpx.URL` at the moment of sending and is never put in a string this module logs or raises; the client comes
+from `config.http_client`, which holds the httpx loggers (which print request URLs) at WARNING (review R6). Pings never raise and never block longer than the timeout. Bodies
 go through the page scrubber and say which host sent them.
 """
 
@@ -19,7 +21,7 @@ from typing import Final
 import httpx
 from pydantic import SecretStr
 
-from quantdesk_core.config import SECRETS_DIR, FileSecrets, https_origin
+from quantdesk_core.config import SECRETS_DIR, FileSecrets, http_client, https_origin
 from quantdesk_core.sanitise import scrub
 
 DEFAULT_BASE: Final = "https://hc-ping.com"
@@ -38,19 +40,28 @@ class HealthChecks:
         ping_key: SecretStr,
         host_id: str,
         base: str = DEFAULT_BASE,
+        *,
         client: httpx.Client | None = None,
         timeout_s: float = 5.0,
+        proxy: str | None = None,
     ) -> None:
         if not SLUG_RE.fullmatch(host_id):
             raise ValueError("host_id must be a slug")
         self._key = ping_key
         self.host_id = host_id
         self.base = https_origin(base)
-        self._client = client or httpx.Client(timeout=timeout_s, follow_redirects=False)
+        self._client = client or http_client(timeout_s, proxy)
+
+    def __repr__(self) -> str:
+        return f"HealthChecks(host_id={self.host_id!r}, base={self.base!r})"
+
+    def _url(self, slug: str, signal: str) -> httpx.URL:
+        parts = [self._key.get_secret_value(), slug] + ([signal] if signal else [])
+        return httpx.URL(self.base).copy_with(path="/" + "/".join(parts))
 
     @classmethod
-    def from_secrets(cls, host_id: str, secrets_dir: Path = SECRETS_DIR) -> HealthChecks:
-        return cls(HcSecrets.load(secrets_dir).qd_hc_ping_key, host_id)
+    def from_secrets(cls, host_id: str, secrets_dir: Path = SECRETS_DIR, proxy: str | None = None) -> HealthChecks:
+        return cls(HcSecrets.load(secrets_dir).qd_hc_ping_key, host_id, proxy=proxy)
 
     def heartbeat_slug(self) -> str:
         return f"qd-host-{self.host_id}"
@@ -59,10 +70,9 @@ class HealthChecks:
         """True when healthchecks.io accepted the ping. Never raises."""
         if not isinstance(slug, str) or not SLUG_RE.fullmatch(slug) or signal not in SIGNALS:
             return False
-        url = f"{self.base}/{self._key.get_secret_value()}/{slug}" + (f"/{signal}" if signal else "")
         text = scrub(f"host {self.host_id} {body}".strip())[:BODY_MAX]
         try:
-            r = self._client.post(url, content=text.encode("utf-8"))
+            r = self._client.post(self._url(slug, signal), content=text.encode("utf-8"))
         except Exception:  # noqa: BLE001 — a ping must never be what breaks a job
             return False
         return 200 <= r.status_code < 300

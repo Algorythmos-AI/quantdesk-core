@@ -28,11 +28,12 @@ from pathlib import Path
 from typing import Any, Final
 
 from quantdesk_core import contracts
-from quantdesk_core.clock import parse_ts, require_aware
+from quantdesk_core.clock import ET, parse_ts, require_aware
 from quantdesk_core.config import Environment
 from quantdesk_core.errors import FailClosedError
 
 OFF_VALUES: Final = frozenset({"0", "false", "no", "off"})
+ARM_LATEST_ET: Final = dt.time(16, 30)  # an arming covers one session: it ends that New York day, by 16:30 (R22)
 PAPER_PREFIX: Final = "PA"  # the broker's paper account numbers start with this; never traded here
 _ACCOUNT_NUMBER: Final = re.compile(r"[A-Z0-9]{6,20}")
 
@@ -200,8 +201,9 @@ class ArmingRecord:
             raise ArmingError("ARM_INVALID", "bad time") from e
         if not issued < expires:
             raise ArmingError("ARM_INVALID", "expires before it is issued")
-        if expires - issued > dt.timedelta(hours=24):
-            raise ArmingError("ARM_INVALID", "an arming lasts one session, not more than 24 hours")
+        issued_ny, expires_ny = issued.astimezone(ET), expires.astimezone(ET)
+        if expires_ny.date() != issued_ny.date() or expires_ny.timetz().replace(tzinfo=None) > ARM_LATEST_ET:
+            raise ArmingError("ARM_INVALID", "an arming ends on the New York day it was issued, by 16:30 ET")
         rec = cls(
             account_ref=doc["account_ref"],
             env=Environment(doc["env"]),

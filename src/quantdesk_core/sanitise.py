@@ -4,10 +4,15 @@ The ntfy topic is public: anyone who knows its name reads every page. So a page 
 plus values that went through a guard here (counts, closed-set words, reason codes, dates, times, R and %). `scrub`
 is the last line of defence and removes anything that looks like:
 
-  * a URL, an e-mail address or a host path;
+  * a URL, an e-mail address, a host path, or a host name without a scheme (`ntfy.sh/topic`);
   * a dollar amount, or a decimal number that is not an R multiple or a percentage (a price);
-  * a stock symbol (an upper-case word of 1 to 6 letters, a cashtag) or an OCC option symbol;
-  * an account number (any token of 6+ letters and digits with at least 4 digits).
+  * a price-like number in front of an R (`450R`, three or more integer digits; the R stays);
+  * a strike: a number followed by C, P, call or put (`600C`, `600 call`);
+  * a stock symbol (an upper-case word of 1 to 6 letters, a cashtag, a lower-case word of 1 to 5 letters stuck to
+    `$ # / ( ) [ ]` or to a colon with no space after it) or an OCC option symbol;
+  * an account number: any token of 6+ letters and digits with at least 4 digits, and any run of digits with
+    separators (space, comma, dot, dash, slash) holding 7 or more digits (`123-456-789`). A plain YYYY-MM-DD date
+    survives.
 
 Reason codes survive because pages carry them in lower case (`code()`); upper-case words outside `ALLOWED_CAPS` are
 treated as symbols. What is left is cut to the page character set and length.
@@ -34,6 +39,13 @@ _MONEY: Final = re.compile(r"(?:US|AU|A)?\$\s?-?\d[\d,]*(?:\.\d+)?|\b\d[\d,]*(?:
 _CASHTAG: Final = re.compile(r"\$[A-Za-z][A-Za-z.]{0,9}")
 _OCC: Final = re.compile(r"\b[A-Z]{1,6}\s?\d{6}[CP]\d{8}\b")
 _ALNUM: Final = re.compile(r"[A-Za-z0-9]{6,}")
+_SEP_DIGITS: Final = re.compile(r"(?<![\w.])\d[\d ,.\-/]*\d(?![\w])", re.ASCII)
+_ISO_DATE: Final = re.compile(r"\d{4}-\d{2}-\d{2}", re.ASCII)
+_STRIKE: Final = re.compile(r"(?<![\w.])\d[\d,]*(?:\.\d+)?\s?(?:[CcPp]|calls?|puts?)\b", re.ASCII)
+_BIG_R: Final = re.compile(r"(?<![\w.])[-+]?\d{3,}(?:\.\d+)?(?=R\b)", re.ASCII)
+_HOST: Final = re.compile(r"\b(?:[a-z0-9-]+\.)+[a-z]{2,}\b(?:/\S*)?", re.I | re.ASCII)
+_LOWER_TICKER: Final = re.compile(r"(?<=[$#/(\[])[a-z]{1,5}\b|\b[a-z]{1,5}(?=[/)\]]|:\S)", re.ASCII)
+_MARKERS: Final = frozenset({"n", "id", "sym", "usd", "url", "addr", "path", "host"})
 _DECIMAL: Final = re.compile(r"(?<![\w.])[-+]?(?>\d[\d,]*\.\d+)(?!\.\d|\d|R(?![A-Za-z0-9])|%)")
 _PRICE_WORD: Final = re.compile(r"(?:@|\bat|\bpx|\bprice|\blimit|\bstop)\s*[-+]?(?>\d[\d,]*(?:\.\d+)?)(?![:\d])", re.I)
 _CAPS: Final = re.compile(r"\b[A-Z]{1,6}(?:\.[A-Z])?\b")
@@ -47,20 +59,43 @@ def _account_like(m: re.Match[str]) -> str:
 
 
 def _caps(m: re.Match[str]) -> str:
+    if m.group(0) == "R" and m.start() > 0 and m.string[m.start() - 1] == ")":
+        return "R"  # the R kept after a stripped price-like prefix: "(n)R"
     return m.group(0) if m.group(0) in ALLOWED_CAPS else "(sym)"
+
+
+def _sep_digits_text(tok: str) -> str:
+    if _ISO_DATE.fullmatch(tok) or sum(c.isdigit() for c in tok) < 7:
+        return tok
+    if _ISO_DATE.match(tok) and tok[10:11] == " ":  # a date, then what follows it ("2026-12-01 09:30")
+        return tok[:11] + _sep_digits_text(tok[11:])
+    return "(id)"
+
+
+def _sep_digits(m: re.Match[str]) -> str:
+    return _sep_digits_text(m.group(0))
+
+
+def _lower_ticker(m: re.Match[str]) -> str:
+    return m.group(0) if m.group(0) in _MARKERS else "(sym)"
 
 
 def _pass(t: str) -> str:
     t = _URL.sub("(url)", t)
     t = _EMAIL.sub("(addr)", t)
     t = _PATH.sub("(path)", t)
+    t = _HOST.sub("(host)", t)
     t = _MONEY.sub("(usd)", t)
     t = _CASHTAG.sub("(sym)", t)
     t = _OCC.sub("(sym)", t)
     t = _ALNUM.sub(_account_like, t)
+    t = _SEP_DIGITS.sub(_sep_digits, t)
+    t = _STRIKE.sub("(n)", t)
+    t = _BIG_R.sub("(n)", t)
     t = _PRICE_WORD.sub("(n)", t)
     t = _DECIMAL.sub("(n)", t)
     t = _CAPS.sub(_caps, t)
+    t = _LOWER_TICKER.sub(_lower_ticker, t)
     t = _NOT_PAGE.sub(" ", t)
     return _SPACES.sub(" ", t).strip()
 
@@ -140,7 +175,7 @@ def r_multiple(x: object) -> str:
     if isinstance(x, bool) or not isinstance(x, int | float | Decimal):
         return "?"
     f = float(x)
-    if not math.isfinite(f) or abs(f) >= 1000:
+    if not math.isfinite(f) or abs(f) >= 100:
         return "?"
     out = f"{f:+.2f}"
     return ("+0.00" if out in ("-0.00", "+0.00") else out) + "R"

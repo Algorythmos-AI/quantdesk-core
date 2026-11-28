@@ -121,3 +121,30 @@ def test_the_package_never_reads_the_environment_or_dotenv() -> None:
                 if any(n and "dotenv" in n for n in names):
                     offenders.append(f"{p.name}:{node.lineno}")
     assert offenders == []
+
+
+def test_r16_a_secret_file_that_is_not_utf8_is_a_config_error(tmp_path: Path) -> None:
+    (tmp_path / "qd_demo_key").write_bytes(b"\xff\xfe")
+    with pytest.raises(ConfigError) as e:
+        DemoSecrets.load(tmp_path)
+    assert e.value.codes == ("SECRET_UNREADABLE",)
+    with pytest.raises(ConfigError) as e:
+        read_secret("qd_demo_key", tmp_path)
+    assert e.value.codes == ("SECRET_UNREADABLE",)
+
+
+def test_r17_hosts_cannot_be_retargeted_at_runtime() -> None:
+    with pytest.raises(TypeError):
+        HOSTS[Environment.LIVE][Host.TRADING] = "https://elsewhere.example"  # type: ignore[index]
+    with pytest.raises(TypeError):
+        HOSTS[Environment.LIVE] = {}  # type: ignore[index]
+    assert base_url_for(Environment.LIVE) == "https://api.alpaca.markets"
+
+
+def test_r18_an_origin_has_no_path_and_a_url_may() -> None:
+    from quantdesk_core.config import https_origin, https_url
+
+    assert https_origin("https://ntfy.sh") == "https://ntfy.sh"
+    with pytest.raises(ValueError):
+        https_origin("https://evil.example/anything")
+    assert https_url("https://api.example.test/ingest") == "https://api.example.test/ingest"

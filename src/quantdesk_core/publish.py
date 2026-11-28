@@ -8,7 +8,11 @@ The signature is HMAC-SHA256 over `<unix seconds>.<body bytes>`, sent as `sha256
     x-qd-signature: sha256=…
 
 The receiver (`verify`) recomputes it with a constant-time compare and refuses a time more than `max_skew_s` from its
-own clock (a replay window, #723). Send results carry a fixed code (`http_503`, `network_ConnectTimeout`), never the
+own clock (a replay window, #723). The header forms are canonical and ASCII only (reviews R4, R5): the timestamp is
+exactly ten digits (`[0-9]{10}`, so no leading zero, sign, space or non-ASCII digit), the signature is exactly
+`sha256=` and 64 lower-case hex digits, and the key id is `[a-z][a-z0-9-]{1,39}`. Anything else is a refusal ("")
+and never an exception, so one signed request has exactly one spelling and a replay cache keyed on
+`(key id, int(timestamp), signature)` sees every replay. Send results carry a fixed code (`http_503`, `network_ConnectTimeout`), never the
 response text. Sends retry transient failures with backoff; a 4xx other than 408/429 is final. A 409 (the api already
 holds a newer document) counts as delivered.
 """
@@ -27,12 +31,14 @@ from typing import Final
 import httpx
 from pydantic import SecretStr
 
-from quantdesk_core.config import SECRETS_DIR, FileSecrets, https_origin
+from quantdesk_core.config import SECRETS_DIR, FileSecrets, http_client, https_url
 
 TS_HEADER: Final = "x-qd-timestamp"
 SIG_HEADER: Final = "x-qd-signature"
 KEY_HEADER: Final = "x-qd-key-id"
-KEY_ID_RE: Final = re.compile(r"[a-z][a-z0-9-]{1,39}")
+KEY_ID_RE: Final = re.compile(r"[a-z][a-z0-9-]{1,39}", re.ASCII)
+TS_RE: Final = re.compile(r"[0-9]{10}", re.ASCII)
+SIG_RE: Final = re.compile(r"sha256=[0-9a-f]{64}", re.ASCII)
 MAX_BODY: Final = 4_000_000
 FINAL_STATUSES: Final = frozenset({400, 401, 403, 404, 409, 413, 415, 422})
 
@@ -51,6 +57,8 @@ def signed_headers(body: bytes, key_id: str, key: SecretStr, ts: int) -> dict[st
     treats an identical POST in the same second as a replay."""
     if not KEY_ID_RE.fullmatch(key_id):
         raise ValueError("bad key id")
+    if not TS_RE.fullmatch(str(ts)):
+        raise ValueError("a timestamp is ten digits")
     return {"content-type": "application/json", TS_HEADER: str(ts), KEY_HEADER: key_id, SIG_HEADER: sign(body, key, ts)}
 
 
@@ -59,14 +67,19 @@ def verify(
 ) -> str:
     """The key id when `headers` carry a valid signature for `body` from a known key within the time window;
     "" otherwise. `secrets` maps key id to key. Header names are matched case-insensitively."""
-    h = {k.lower(): v for k, v in headers.items()}
-    kid, ts_raw, sig = h.get(KEY_HEADER, ""), h.get(TS_HEADER, ""), h.get(SIG_HEADER, "")
-    if not KEY_ID_RE.fullmatch(kid) or kid not in secrets or not ts_raw.isdigit() or len(ts_raw) > 12:
+    try:
+        h = {str(k).lower(): v for k, v in headers.items()}
+        kid, ts_raw, sig = h.get(KEY_HEADER), h.get(TS_HEADER), h.get(SIG_HEADER)
+        if not (isinstance(kid, str) and isinstance(ts_raw, str) and isinstance(sig, str)):
+            return ""
+        if not (KEY_ID_RE.fullmatch(kid) and TS_RE.fullmatch(ts_raw) and SIG_RE.fullmatch(sig)) or kid not in secrets:
+            return ""
+        ts = int(ts_raw)
+        if abs(now - ts) > max_skew_s:
+            return ""
+        return kid if hmac.compare_digest(sign(body, secrets[kid], ts).encode("ascii"), sig.encode("ascii")) else ""
+    except Exception:  # noqa: BLE001 — a malformed request is a refusal, never an error (review R5)
         return ""
-    ts = int(ts_raw)
-    if abs(now - ts) > max_skew_s:
-        return ""
-    return kid if hmac.compare_digest(sign(body, secrets[kid], ts), sig) else ""
 
 
 @dataclass(frozen=True)
@@ -88,21 +101,27 @@ class Publisher:
         clock: Callable[[], float] = time.time,
         sleep: Callable[[float], None] = time.sleep,
         timeout_s: float = 20.0,
+        proxy: str | None = None,
     ) -> None:
         if not KEY_ID_RE.fullmatch(key_id):
             raise ValueError("bad key id")
-        self.url = https_origin(url)
+        self.url = https_url(url)
         self.key_id = key_id
         self._key = key
-        self._client = client or httpx.Client(timeout=timeout_s, follow_redirects=False)
+        self._client = client or http_client(timeout_s, proxy)
         self._clock, self._sleep = clock, sleep
+        self._last_ts = 0
 
     @classmethod
     def from_secrets(cls, url: str, key_id: str, secrets_dir: Path = SECRETS_DIR) -> Publisher:
         return cls(url, key_id, PublishSecrets.load(secrets_dir).qd_publish_key)
 
     def headers(self, body: bytes) -> dict[str, str]:
-        return signed_headers(body, self.key_id, self._key, int(self._clock()))
+        """Signed at the clock's second, or one past the last send's if that is not later: every try of a POST has
+        its own second, because the api treats an identical POST in the same second as a replay."""
+        ts = max(int(self._clock()), self._last_ts + 1)
+        self._last_ts = ts
+        return signed_headers(body, self.key_id, self._key, ts)
 
     def send(self, body: bytes, tries: int = 3, deadline: float | None = None) -> SendResult:
         """POST `body`, re-signed on every try. `deadline` (on `clock`): never start a wait that ends after it."""

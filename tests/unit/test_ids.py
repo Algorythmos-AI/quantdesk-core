@@ -178,3 +178,26 @@ def test_client_order_ids_share_the_intent_prefix() -> None:
     for kind, seq in (("bracket", 0), ("entry", -1), ("entry", 1000), ("entry", True)):
         with pytest.raises(IdError):
             client_order_id(iid, kind, seq)
+
+
+def test_negative_zero_is_zero_in_canonical_json_and_in_ids() -> None:
+    assert canonical_json(-0.0) == "0" and canonical_json({"a": -0.0}) == canonical_json({"a": 0})
+    a = intent_doc(risk={"max_loss_usd": 0.0, "decision_price": 10.2, "decision_ts": "2026-12-01T14:31:00+00:00"})
+    b = intent_doc(risk={"max_loss_usd": -0.0, "decision_price": 10.2, "decision_ts": "2026-12-01T14:31:00+00:00"})
+    assert intent_id_for(a, DAY) == intent_id_for(b, DAY)
+
+
+def test_r20_is_ours_refuses_ids_core_never_makes_and_never_raises() -> None:
+    iid = _with_id(intent_doc())["intent_id"]
+    assert not is_ours(f"{iid}-e007") and not is_ours(f"{iid}-e00")
+    bad_date = "qd-gap_hunter-20261399-0123456789abcdef-e0"
+    assert not is_ours(bad_date) and not is_ours(bad_date, "gap_hunter")
+    assert is_ours(f"{iid}-e0", "gap_hunter")
+
+
+def test_r21_verify_intent_id_checks_the_session_date_when_given() -> None:
+    doc = _with_id(intent_doc())
+    assert verify_intent_id(doc, DAY) == doc["intent_id"]
+    with pytest.raises(IdError) as e:
+        verify_intent_id(doc, dt.date(2026, 12, 2))
+    assert e.value.codes == ("ID_DATE_MISMATCH",)

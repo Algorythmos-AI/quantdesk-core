@@ -112,9 +112,11 @@ def test_alerts_send_only_scrubbed_text(tmp_path: Path) -> None:
 
     a = Alerts(tmp_path, SecretStr("topic-x"), client=_client(ok))
     assert a.notify("ABCD stop missing", f"account {FAKE_LIVE_ACCOUNT} at 191.23", priority=5)
-    body = seen[0].content.decode()
-    assert "ABCD" not in seen[0].headers["Title"] and FAKE_LIVE_ACCOUNT not in body and "191.23" not in body
-    assert seen[0].url.path == "/topic-x" and seen[0].headers["Priority"] == "5"
+    sent = json.loads(seen[0].content)
+    raw = seen[0].content.decode()
+    assert "ABCD" not in raw and FAKE_LIVE_ACCOUNT not in raw and "191.23" not in raw
+    assert sent["topic"] == "topic-x" and sent["priority"] == 5
+    assert seen[0].url.path == "/" and "topic-x" not in str(seen[0].url)  # the topic is never in the URL (R6)
 
 
 def test_alerts_spool_when_offline_and_flush_in_order(tmp_path: Path) -> None:
@@ -124,7 +126,7 @@ def test_alerts_spool_when_offline_and_flush_in_order(tmp_path: Path) -> None:
     def handler(req: httpx.Request) -> httpx.Response:
         if not up["v"]:
             raise httpx.ConnectError("down")
-        sent.append(req.content.decode())
+        sent.append(json.loads(req.content)["message"])
         return httpx.Response(200)
 
     a = Alerts(tmp_path, SecretStr("t"), client=_client(handler))
@@ -328,7 +330,7 @@ def test_ntfy_used_when_relay_unset(tmp_path: Path) -> None:
         assert relay_url_from(settings) is None
     a = Alerts(tmp_path, SecretStr("topic-x"), client=_client(ok), relay_url=relay_url_from({}))
     assert a.notify("t", "m")
-    assert seen[0].url.host == "ntfy.sh" and seen[0].url.path == "/topic-x"
+    assert seen[0].url.host == "ntfy.sh" and json.loads(seen[0].content)["topic"] == "topic-x"
     assert TS_HEADER not in seen[0].headers
 
 
@@ -399,3 +401,124 @@ def test_no_topic_and_no_relay_is_refused_and_a_relay_needs_its_key(tmp_path: Pa
         Alerts(tmp_path, None, relay_url=RELAY)
     with pytest.raises(ValueError):
         Alerts.for_relay(tmp_path, RELAY, "Bad Key Id", PUB_KEY)
+
+
+# ---- review fixes: logs, clients, latching, relay hosts, scrubber ----------------------------------------------
+
+
+def test_r6_no_key_or_topic_in_any_log_line(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    import logging
+
+    from quantdesk_core.config import http_client
+
+    http_client(1.0).close()  # sets httpx and httpcore to WARNING
+    caplog.set_level(logging.DEBUG)
+    ok = _client(lambda r: httpx.Response(200))
+    HealthChecks(SecretStr("PINGKEY123"), "gw-1", client=ok).heartbeat()
+    Alerts(tmp_path, SecretStr("TOPIC123"), client=ok).notify("t", "m")
+    assert "PINGKEY123" not in caplog.text and "TOPIC123" not in caplog.text
+    logging.getLogger("httpx").setLevel(logging.NOTSET)  # control: without the guard the key does leak
+    try:
+        HealthChecks(SecretStr("PINGKEY123"), "gw-1", client=ok).heartbeat()
+        assert "PINGKEY123" in caplog.text
+    finally:
+        http_client(1.0).close()
+    assert "PINGKEY123" not in repr(HealthChecks(SecretStr("PINGKEY123"), "gw-1", client=ok))
+
+
+def test_r7_default_clients_ignore_the_environment_and_refuse_redirects(tmp_path: Path) -> None:
+    a = Alerts(tmp_path, SecretStr("t"))
+    h = HealthChecks(SecretStr("k"), "gw-1")
+    r = Alerts.for_relay(tmp_path, RELAY, KEY_ID, PUB_KEY)
+    for c in (a._client, h._client, r._client):
+        assert c.follow_redirects is False and c.trust_env is False
+
+
+def _dead_spool(tmp_path: Path) -> Path:
+    root = tmp_path / "state"
+    root.mkdir()
+    (root / "spool").write_text("not a folder")  # the spool cannot be created
+    return root
+
+
+def test_r11_unspoolable_priority_5_page_raises_and_is_not_latched(tmp_path: Path) -> None:
+    from quantdesk_core.alerts import PageLostError
+
+    root = _dead_spool(tmp_path)
+    up = {"v": False}
+
+    def h(req: httpx.Request) -> httpx.Response:
+        if not up["v"]:
+            raise httpx.ConnectError("down")
+        return httpx.Response(200)
+
+    a = Alerts(root, SecretStr("t"), client=_client(h))
+    with pytest.raises(PageLostError):
+        a.fire("journal", "journal failure", "entries off", priority=5)
+    up["v"] = True
+    assert a.fire("journal", "journal failure", "entries off", priority=5)  # not latched: tried again
+
+
+def test_r11_lost_lower_priority_page_returns_false_and_is_retried(tmp_path: Path) -> None:
+    root = _dead_spool(tmp_path)
+    n = {"v": 0}
+
+    def h(req: httpx.Request) -> httpx.Response:
+        n["v"] += 1
+        raise httpx.ConnectError("down")
+
+    a = Alerts(root, SecretStr("t"), client=_client(h))
+    assert a.fire("k", "t", "m", priority=4) is False
+    assert a.fire("k", "t", "m", priority=4) is False
+    assert n["v"] == 2
+
+
+def test_r11_a_spooled_page_latches(tmp_path: Path) -> None:
+    def down(req: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("down")
+
+    a = Alerts(tmp_path, SecretStr("t"), client=_client(down))
+    assert a.fire("k", "t", "m", priority=5) is True
+    assert a.fire("k", "t", "m", priority=5) is False
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://134744072/x",
+        "http://0x7f000001/x",
+        "http://localhost:8000/x",
+        "http://metadata/x",
+        "http://8api/x",
+        "http://api:http/x",
+        "http://[::1]:8000/x",
+    ],
+)
+def test_r12_relay_host_is_one_service_label(tmp_path: Path, url: str) -> None:
+    with pytest.raises(ValueError):
+        relay_url_from({"QD_ALERT_RELAY_URL": url})
+
+
+R13_CASES = {
+    "acct 123-456-789": ["123-456-789"],
+    "9876-5432 or 12 34 56 78": ["9876-5432", "12 34 56 78"],
+    "SPY 600C and spy 600 call and 450P": ["600C", "600 call", "450P", "SPY"],
+    "$aapl, (spy) and qqq:600": ["aapl", "spy", "qqq"],
+    "see ntfy.sh/mytopic and hc-ping.com/abcDEFghiJKL/slug": ["ntfy.sh", "mytopic", "hc-ping.com", "abcDEFghiJKL"],
+    "450R and 450.00R": ["450"],
+}
+
+
+@pytest.mark.parametrize(("text", "leaks"), R13_CASES.items())
+def test_r13_scrubber_strips_the_review_cases(text: str, leaks: list[str]) -> None:
+    out = scrub(text)
+    for leak in leaks:
+        assert leak not in out, (leak, out)
+    assert PAGE_CHARS.fullmatch(out) and scrub(out) == out
+
+
+def test_r13_scrubber_keeps_dates_times_and_small_r() -> None:
+    text = "(delayed: raised 2026-12-01 09:30 ET) 12R and +1.25R, 3 entries"
+    assert scrub(text) == text
+    assert scrub("450R") == "(n)R"
+    assert r_multiple(150) == "?"

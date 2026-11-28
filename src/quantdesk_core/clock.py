@@ -27,6 +27,7 @@ from quantdesk_core.errors import FailClosedError
 
 ET: Final = ZoneInfo("America/New_York")
 UTC: Final = dt.UTC
+REGULAR_OPEN: Final = dt.time(9, 30)
 REGULAR_CLOSE: Final = dt.time(16, 0)
 _HHMM: Final = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")
 _DATE: Final = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -128,7 +129,7 @@ class Calendar:
         for r in rows:
             try:
                 d = _parse_date(r["date"])
-                o, c = et(d, str(r["open"])[:5]), et(d, str(r["close"])[:5])
+                o, c = et(d, str(r["open"])), et(d, str(r["close"]))  # exactly HH:MM, never truncated (R14)
             except (KeyError, TypeError, ClockError) as e:
                 raise CalendarError("CALENDAR_INVALID", "unreadable row") from e
             if not start <= d <= end:
@@ -139,6 +140,8 @@ class Calendar:
                 raise CalendarError("CALENDAR_INVALID", f"a weekend session on {d}")
             if not o < c:
                 raise CalendarError("CALENDAR_INVALID", f"open is not before close on {d}")
+            if o.time() < REGULAR_OPEN or c.time() > REGULAR_CLOSE:
+                raise CalendarError("CALENDAR_INVALID", f"a session outside 09:30-16:00 on {d}")
             sessions[d] = Session(d, o, c)
         self.start, self.end = start, end
         self._sessions = sessions
@@ -194,6 +197,10 @@ def is_expiry_day(expiry: dt.date, today: dt.date, calendar: Calendar) -> bool:
 # ---- clock skew ---------------------------------------------------------------------------------------------------
 
 
+MAX_SKEW_S: Final = 2.0
+MAX_SAMPLE_AGE_S: Final = 600.0
+
+
 class SkewMonitor:
     """Compares the host clock with the broker's. Raises ClockError (disarm reason CLOCK_SKEW) when they differ by
     more than `max_s`, and when there is no sample fresher than `max_age_s` to compare: no sample is not "no skew"."""
@@ -201,8 +208,8 @@ class SkewMonitor:
     def __init__(
         self, max_s: float = 2.0, max_age_s: float = 120.0, monotonic: Callable[[], float] = time.monotonic
     ) -> None:
-        if not max_s > 0 or not max_age_s > 0:
-            raise ValueError("limits must be positive")
+        if not 0 < max_s <= MAX_SKEW_S or not 0 < max_age_s <= MAX_SAMPLE_AGE_S:
+            raise ValueError("skew limit must be in (0, 2] s and sample age in (0, 600] s")  # never off (R23)
         self.max_s, self.max_age_s = max_s, max_age_s
         self._monotonic = monotonic
         self._last: tuple[float, float] | None = None  # (skew seconds, monotonic time of the sample)
@@ -280,8 +287,13 @@ def load_macro_csv(path: Path) -> list[MacroEvent]:
             header = reader.fieldnames or []
             if any(k not in header for k in MACRO_REQUIRED):
                 raise MacroRowError("MACRO_ROW_UNREADABLE", "header lacks a required column")
-            return parse_macro_rows(reader)
+            events = parse_macro_rows(reader)
+    except UnicodeError as e:
+        raise MacroRowError("MACRO_FILE_UNREADABLE", "not UTF-8") from e
     except OSError as e:
         raise MacroRowError("MACRO_FILE_UNREADABLE", e.__class__.__name__) from e
     except csv.Error as e:
         raise MacroRowError("MACRO_ROW_UNREADABLE", "malformed CSV") from e
+    if not events:
+        raise MacroRowError("MACRO_FILE_EMPTY", "a macro file with no rows removes every blackout")  # R15
+    return events
