@@ -14,7 +14,7 @@ from hypothesis import strategies as st
 from pydantic import SecretStr
 
 from quantdesk_core import sanitise
-from quantdesk_core.alerts import Alerts, Pager
+from quantdesk_core.alerts import Alerts, Pager, relay_url_from
 from quantdesk_core.config import ConfigError
 from quantdesk_core.hc import HealthChecks
 from quantdesk_core.sanitise import PAGE_CHARS, code, count, exc_name, pct, r_multiple, render, scrub
@@ -227,3 +227,100 @@ def test_hc_never_raises() -> None:
     hc = HealthChecks(SecretStr("pk"), "gw-1", client=_client(boom))
     assert hc.ping("qd-gateway") is False
     hc.ping_async("qd-gateway").join(5)
+
+
+# ---- relay mode (QD_ALERT_RELAY_URL): engines with no egress page through quantdesk-api ----------------------------
+
+RELAY = "http://api:8000/internal/alerts"
+
+
+def test_relay_used_when_set(tmp_path: Path) -> None:
+    seen: list[httpx.Request] = []
+
+    def ok(req: httpx.Request) -> httpx.Response:
+        seen.append(req)
+        return httpx.Response(202)
+
+    url = relay_url_from({"QD_ALERT_RELAY_URL": RELAY})
+    assert url == RELAY
+    a = Alerts(tmp_path, SecretStr("topic-x"), client=_client(ok), relay_url=url)
+    assert a.fire("gateway:latch", "latch on", "entries off", priority=5)
+    assert len(seen) == 1 and str(seen[0].url) == RELAY
+    body = json.loads(seen[0].content)
+    assert set(body) == {"key", "priority", "title", "message", "at"}
+    assert body["key"] == "gateway:latch" and body["priority"] == 5
+    assert "topic-x" not in seen[0].content.decode()
+    assert not a.fire("gateway:latch", "latch on", "entries off")  # once per key, as for ntfy
+    assert len(seen) == 1
+
+
+def test_ntfy_used_when_relay_unset(tmp_path: Path) -> None:
+    seen: list[httpx.Request] = []
+
+    def ok(req: httpx.Request) -> httpx.Response:
+        seen.append(req)
+        return httpx.Response(200)
+
+    for settings in ({}, {"QD_ALERT_RELAY_URL": ""}, {"QD_ALERT_RELAY_URL": "  "}):
+        assert relay_url_from(settings) is None
+    a = Alerts(tmp_path, SecretStr("topic-x"), client=_client(ok), relay_url=relay_url_from({}))
+    assert a.notify("t", "m")
+    assert seen[0].url.host == "ntfy.sh" and seen[0].url.path == "/topic-x"
+
+
+def test_relay_body_is_sanitised_first(tmp_path: Path) -> None:
+    seen: list[httpx.Request] = []
+
+    def ok(req: httpx.Request) -> httpx.Response:
+        seen.append(req)
+        return httpx.Response(200)
+
+    a = Alerts.for_relay(tmp_path, RELAY, client=_client(ok))
+    assert a.notify("ABCD stop missing", f"account {FAKE_LIVE_ACCOUNT} at 191.23", priority=5, key="stop:ABCD")
+    body = json.loads(seen[0].content)
+    for leak in ("ABCD", FAKE_LIVE_ACCOUNT, "191.23"):
+        assert leak not in seen[0].content.decode()
+    assert all(PAGE_CHARS.fullmatch(body[k]) for k in ("title", "message", "key"))
+
+
+def test_failed_relay_spools_and_flushes_to_the_relay(tmp_path: Path) -> None:
+    up = {"v": False}
+    sent: list[dict[str, object]] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        assert str(req.url) == RELAY
+        if not up["v"]:
+            return httpx.Response(503)
+        sent.append(json.loads(req.content))
+        return httpx.Response(200)
+
+    a = Alerts.for_relay(tmp_path, RELAY, client=_client(handler))
+    assert not a.notify("one", "first", key="k1")
+    assert len(list((tmp_path / "spool").glob("*.json"))) == 1
+    up["v"] = True
+    assert a.flush() == 1
+    assert sent[0]["key"] == "k1" and sent[0]["message"] == "first"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://api.example.com/internal/alerts",
+        "http://10.0.0.5:8000/x",
+        "ftp://api/x",
+        "http://u:p@api/x",
+        "http://api:8000/x?y=1",
+        "http://api:8000",
+        "api:8000/x",
+    ],
+)
+def test_relay_must_be_an_internal_url(tmp_path: Path, url: str) -> None:
+    with pytest.raises(ValueError):
+        relay_url_from({"QD_ALERT_RELAY_URL": url})
+    with pytest.raises(ValueError):
+        Alerts.for_relay(tmp_path, url)
+
+
+def test_no_topic_and_no_relay_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(ValueError):
+        Alerts(tmp_path, None)
