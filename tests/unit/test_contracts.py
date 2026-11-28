@@ -49,7 +49,7 @@ def test_lock_check_catches_any_drift(tmp_path: Path) -> None:
     d = tmp_path / "c"
     shutil.copytree(DIR, d)
     p = d / "intent.schema.json"
-    p.write_bytes(p.read_bytes().replace(b'"maximum": 100000 }', b'"maximum": 100001 }'))
+    p.write_bytes(p.read_bytes() + b" ")
     assert "intent.schema.json: sha256 differs" in lock_drift(d)
     assert contracts_hash.main(["--check", str(d)]) == 1
     (d / "extra.schema.json").write_text("{}")
@@ -316,3 +316,80 @@ def test_validate_raises_with_paths_not_values() -> None:
     assert "9999" not in str(e.value)
     with pytest.raises(ContractError):
         contracts.schema("nope")
+
+
+# ---- cancel intents and cancel_refused ---------------------------------------------------------------------------
+
+
+def _cancel(**over: Any) -> dict[str, Any]:
+    target = _intent()["intent_id"]
+    d = intent_doc(kind="cancel", side="sell", target_intent_id=target, reason_code="STALE_ENTRY")
+    for k in ("order", "qty", "protection"):
+        d.pop(k)
+    d.update(over)
+    return {**d, "intent_id": intent_id_for(d, dt.date(2026, 12, 1))}
+
+
+def test_cancel_intent_is_valid_without_order_qty_or_protection() -> None:
+    assert contracts.errors("intent", _cancel()) == []
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"drop": "target_intent_id"},
+        {"set": {"target_intent_id": "qd-gap_hunter-20261201-xyz"}},
+        {"set": {"target_intent_id": None}},
+        {"set": {"qty": 10}},
+        {"set": {"protection": None}},
+        {"set": {"order": {"type": "limit", "limit_price": 1.0, "stop_price": None, "tif": "day", "ttl_s": 30}}},
+    ],
+)
+def test_cancel_intent_rejects(change: dict[str, Any]) -> None:
+    d = _cancel()
+    if "drop" in change:
+        d.pop(change["drop"])
+    d.update(change.get("set", {}))
+    assert contracts.errors("intent", d) != []
+
+
+@pytest.mark.parametrize("kind", ["entry", "protect", "exit", "flatten"])
+def test_other_kinds_keep_their_requirements_and_take_no_target(kind: str) -> None:
+    base = _intent(kind=kind, **({"protection": None} if kind in ("exit", "flatten") else {}))
+    assert contracts.errors("intent", base) == []
+    for k in ("order", "qty", "protection"):
+        assert contracts.errors("intent", {k2: v for k2, v in base.items() if k2 != k}) != [], (kind, k)
+    assert contracts.errors("intent", {**base, "target_intent_id": base["intent_id"]}) != []
+
+
+def test_every_intent_kind_is_covered_by_a_rule() -> None:
+    s = contracts.schema("intent")
+    assert s["properties"]["kind"]["enum"] == ["entry", "protect", "exit", "flatten", "cancel"]
+    assert s["properties"]["target_intent_id"] == {
+        "description": s["properties"]["target_intent_id"]["description"],
+        "$ref": "#/$defs/intent_id",
+    }
+    assert not {"order", "qty", "protection"} & set(s["required"])
+
+
+def test_cancel_refused_event() -> None:
+    assert (
+        contracts.errors(
+            "order_event",
+            _event(
+                event="cancel_refused",
+                qty_filled=None,
+                avg_price=None,
+                broker_status="filled",
+                reason_code="ALREADY_FILLED",
+            ),
+        )
+        == []
+    )
+    assert (
+        contracts.errors(
+            "order_event", _event(event="cancel_refused", qty_filled=None, avg_price=None, reason_code=None)
+        )
+        != []
+    )
+    assert "cancel_refused" in contracts.schema("order_event")["properties"]["event"]["enum"]

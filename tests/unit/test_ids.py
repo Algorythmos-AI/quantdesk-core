@@ -75,6 +75,19 @@ def test_intent_id_golden_vector() -> None:
     assert intent_id("gap_hunter", DAY, terms) == "qd-gap_hunter-20261201-382194b3c98d5565"
 
 
+def test_cancel_intent_id_golden_vector() -> None:
+    """Pins the id of a cancel intent (kind cancel, target_intent_id, no order, qty or protection)."""
+    d = intent_doc(
+        kind="cancel",
+        side="sell",
+        target_intent_id="qd-gap_hunter-20261201-382194b3c98d5565",
+        reason_code="STALE_ENTRY",
+    )
+    for k in ("order", "qty", "protection"):
+        d.pop(k)
+    assert intent_id("gap_hunter", DAY, canonical_json(intent_terms(d))) == "qd-gap_hunter-20261201-bbb0187336d2c618"
+
+
 def test_intent_id_is_deterministic_and_matches_the_contract() -> None:
     doc = _with_id(intent_doc())
     assert intent_id_for(doc, DAY) == doc["intent_id"]
