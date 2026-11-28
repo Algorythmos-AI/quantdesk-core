@@ -97,3 +97,105 @@ def test_set_validates_against_the_contract(tmp_path: Path) -> None:
 def test_bad_engine_names(tmp_path: Path, engine: str) -> None:
     with pytest.raises(KillError):
         KillFiles(tmp_path, engine)
+
+
+# ---- R2: set only raises; lowering is `lower`, with a reason, in one rename -------------------------------------
+
+
+def test_r2_set_never_lowers_a_kill(tmp_path: Path) -> None:
+    kf = _kf(tmp_path)
+    kf.set(KillState.FLATTEN, "root", "owner", "OWNER_KILL", NOW)
+    with pytest.raises(KillError) as e:
+        kf.set(KillState.NO_ENTRIES, "root", "breaker", "MWCB_L1", NOW)
+    assert e.value.codes == ("KILL_WOULD_LOWER",)
+    assert kf.read().state is KillState.FLATTEN
+    kf.set(KillState.FLATTEN, "root", "owner", "OWNER_KILL", NOW)  # the same state is fine
+    assert kf.read().state is KillState.FLATTEN
+
+
+def test_r2_set_raises_and_overwrites_a_corrupt_file(tmp_path: Path) -> None:
+    kf = _kf(tmp_path)
+    kf.set(KillState.NO_ENTRIES, "engine", "owner", "OWNER_KILL", NOW)
+    kf.set(KillState.CANCEL_ALL, "engine", "owner", "OWNER_KILL", NOW)
+    assert kf.read().state is KillState.CANCEL_ALL
+    kf.engine_path.write_text("{corrupt")
+    kf.set(KillState.NO_ENTRIES, "engine", "owner", "OWNER_KILL", NOW)
+    r = kf.read()
+    assert r.state is KillState.NO_ENTRIES and not r.unreadable
+
+
+def test_r2_lower_needs_a_reason_and_replaces_in_one_rename(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    kf = _kf(tmp_path)
+    kf.set(KillState.FLATTEN, "root", "owner", "OWNER_KILL", NOW)
+    with pytest.raises(KillError) as e:
+        kf.lower(KillState.NO_ENTRIES, "root", "owner", "", NOW)
+    assert e.value.codes == ("KILL_CLEAR_NEEDS_REASON",)
+    unlinks: list[str] = []
+    real_unlink = Path.unlink
+
+    def spy(self: Path, missing_ok: bool = False) -> None:
+        if not self.name.startswith("."):
+            unlinks.append(self.name)
+        real_unlink(self, missing_ok=missing_ok)
+
+    monkeypatch.setattr(Path, "unlink", spy)
+    cleared, rec = kf.lower(KillState.NO_ENTRIES, "root", "owner", "FLAT_CONFIRMED", NOW)
+    assert unlinks == []  # never removed, only replaced: no moment without a kill
+    assert cleared["type"] == "kill_clear" and rec["state"] == 1
+    assert kf.read().state is KillState.NO_ENTRIES
+    with pytest.raises(KillError) as e:
+        kf.lower(KillState.CANCEL_ALL, "root", "owner", "FLAT_CONFIRMED", NOW)
+    assert e.value.codes == ("KILL_NOT_LOWER",)
+
+
+def test_set_fsyncs_the_file_and_the_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import os
+    import stat
+
+    kinds: list[str] = []
+    real = os.fsync
+
+    def spy(fd: int) -> None:
+        kinds.append("dir" if stat.S_ISDIR(os.fstat(fd).st_mode) else "file")
+        real(fd)
+
+    monkeypatch.setattr(os, "fsync", spy)
+    _kf(tmp_path).set(KillState.NO_ENTRIES, "root", "owner", "OWNER_KILL", NOW)
+    assert kinds == ["file", "dir"]
+
+
+# ---- R3: an unknown file in the kill folder is a kill ------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", ["KILL", "root", "Root", "kill.txt", "GAP_HUNTER", "x"])
+def test_r3_an_unexpected_file_reads_as_state_1_unreadable(tmp_path: Path, name: str) -> None:
+    kf = _kf(tmp_path)
+    (kf.root / name).touch()
+    r = kf.read()
+    assert r.state is KillState.NO_ENTRIES and r.unreadable and not r.entries_allowed
+
+
+def test_r3_a_folder_or_symlink_in_the_kill_folder_is_a_kill(tmp_path: Path) -> None:
+    kf = _kf(tmp_path)
+    (kf.root / "options_clone").mkdir()
+    assert kf.read().unreadable
+    (kf.root / "options_clone").rmdir()
+    (kf.root / "options_clone").symlink_to(tmp_path)
+    assert kf.read().state is KillState.NO_ENTRIES
+
+
+def test_r3_another_engines_file_and_dot_files_are_not_strays(tmp_path: Path) -> None:
+    gap, opt = _kf(tmp_path, "gap_hunter"), _kf(tmp_path, "options_clone")
+    opt.set(KillState.FLATTEN, "engine", "owner", "OWNER_KILL", NOW)
+    (gap.root / ".lock").touch()
+    (gap.root / ".ROOT.abc.tmp").touch()
+    r = gap.read()
+    assert r.state is None and not r.unreadable
+
+
+def test_r3_a_stray_never_lowers_a_real_kill(tmp_path: Path) -> None:
+    kf = _kf(tmp_path)
+    kf.set(KillState.FLATTEN, "root", "owner", "OWNER_KILL", NOW)
+    (kf.root / "KILL").touch()
+    r = kf.read()
+    assert r.state is KillState.FLATTEN and r.unreadable

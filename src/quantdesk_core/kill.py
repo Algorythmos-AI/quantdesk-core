@@ -14,18 +14,29 @@ Fail closed: a kill file that exists but cannot be read or parsed, or a missing 
 (no entries) with `unreadable=True`, so the caller pages. It is not escalated to 2 or 3: cancelling or flattening on a
 corrupt file could remove the broker-side stops that protect open positions.
 
-Clearing a kill needs a reason code (`[A-Z0-9_]{2,32}`); `clear` returns the `kill_clear` record for the journal.
+Any other entry in the kill folder that does not start with a dot (a touched `KILL`, a lower-case `root`, a folder,
+anything not named like an engine) also reads as ON at state 1 with `unreadable=True`: an unknown file is never
+ignored (review R3).
+
+Writers hold an exclusive lock on `<root>/.lock`. `set` can only keep or raise the state already in that file: a
+lower state raises `KillError(KILL_WOULD_LOWER)` (review R2). Lowering goes through `lower`, which needs a reason code
+and replaces the file in one rename, so there is never a moment with no kill in force. Clearing a kill needs a reason
+code (`[A-Z0-9_]{2,32}`); `clear` and `lower` return the records for the journal, which the caller writes BEFORE it
+acts on the change.
 Exits are never blocked by a kill (#712): that is the gateway's rule, and nothing here refuses an exit.
 """
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import enum
+import fcntl
 import json
 import os
 import re
 import uuid
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
@@ -100,6 +111,20 @@ class KillFiles:
         except Exception:  # noqa: BLE001 — whatever went wrong, an unreadable kill file is a kill
             return KillState.NO_ENTRIES, True
 
+    def _stray(self) -> bool:
+        """True when the folder holds anything a kill could be hiding in that this class does not read: a non-dot
+        entry that is not `ROOT` and not a regular file named like an engine. Unlistable counts as stray."""
+        try:
+            for p in self.root.iterdir():
+                name = p.name
+                if name.startswith(".") or name == ROOT_FILE:
+                    continue
+                if not ENGINE_RE.fullmatch(name) or name == "root" or p.is_symlink() or not p.is_file():
+                    return True
+        except OSError:
+            return True
+        return False
+
     def read(self) -> KillReading:
         try:
             folder_ok = self.root.is_dir()
@@ -109,36 +134,31 @@ class KillFiles:
             return KillReading(KillState.NO_ENTRIES, "root", True)
         r, r_bad = self._read_one(self.root_path)
         e, e_bad = self._read_one(self.engine_path)
+        if self._stray():
+            r, r_bad = max(r or KillState.NO_ENTRIES, KillState.NO_ENTRIES), True
         states = [s for s in (r, e) if s is not None]
         if not states:
             return KillReading(None, "none", False)
         source = "root+engine" if r is not None and e is not None else ("root" if r is not None else "engine")
         return KillReading(max(states), source, r_bad or e_bad)
 
-    def _target(self, scope: str) -> Path:
-        if scope == "root":
-            return self.root_path
-        if scope == "engine":
-            return self.engine_path
-        raise KillError("KILL_BAD_SCOPE")
-
-    def set(self, state: KillState, scope: str, actor: str, reason_code: str, now: dt.datetime) -> dict[str, Any]:
-        """Write the kill record atomically (temp file, fsync, rename, folder fsync). Returns the record."""
-        rec: dict[str, Any] = {
-            "schema": "quantdesk/control@1",
-            "type": "kill",
-            "state": int(KillState(state)),
-            "scope": scope,
-            "engine": self.engine if scope == "engine" else None,
-            "actor": actor,
-            "reason_code": reason_code,
-            "ts": to_utc_iso(require_aware(now)),
-        }
-        if contracts.errors("control", rec):
-            raise KillError("KILL_INVALID")
-        target = self._target(scope)
+    @contextlib.contextmanager
+    def _locked(self) -> Iterator[None]:
         try:
             self.root.mkdir(parents=True, exist_ok=True)
+            fh = (self.root / ".lock").open("a")
+        except OSError as e:
+            raise KillError("KILL_WRITE_FAILED", e.__class__.__name__) from e
+        with fh:
+            fcntl.flock(fh, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(fh, fcntl.LOCK_UN)
+
+    def _write(self, target: Path, rec: dict[str, Any]) -> None:
+        """Temp file, fsync, rename over `target`, folder fsync."""
+        try:
             tmp = self.root / f".{target.name}.{uuid.uuid4().hex}.tmp"
             try:
                 with tmp.open("w", encoding="utf-8") as fh:
@@ -151,15 +171,30 @@ class KillFiles:
             _fsync_dir(self.root)
         except OSError as e:
             raise KillError("KILL_WRITE_FAILED", e.__class__.__name__) from e
+
+    def _kill_record(
+        self, state: KillState, scope: str, actor: str, reason_code: str, now: dt.datetime
+    ) -> dict[str, Any]:
+        rec: dict[str, Any] = {
+            "schema": "quantdesk/control@1",
+            "type": "kill",
+            "state": int(KillState(state)),
+            "scope": scope,
+            "engine": self.engine if scope == "engine" else None,
+            "actor": actor,
+            "reason_code": reason_code,
+            "ts": to_utc_iso(require_aware(now)),
+        }
+        if contracts.errors("control", rec):
+            raise KillError("KILL_INVALID")
         return rec
 
-    def clear(self, scope: str, actor: str, reason_code: str, now: dt.datetime) -> dict[str, Any]:
-        """Remove one kill file. A reason code is required. Returns the `kill_clear` record to journal."""
+    def _clear_record(self, scope: str, actor: str, reason_code: str, now: dt.datetime) -> dict[str, Any]:
         if not isinstance(reason_code, str) or not REASON_RE.fullmatch(reason_code):
             raise KillError("KILL_CLEAR_NEEDS_REASON")
         if not isinstance(actor, str) or not ACTOR_RE.fullmatch(actor):
             raise KillError("KILL_BAD_ACTOR")
-        rec: dict[str, Any] = {
+        return {
             "schema": "quantdesk/control@1",
             "type": "kill_clear",
             "scope": scope,
@@ -168,10 +203,52 @@ class KillFiles:
             "reason_code": reason_code,
             "ts": to_utc_iso(require_aware(now)),
         }
+
+    def _target(self, scope: str) -> Path:
+        if scope == "root":
+            return self.root_path
+        if scope == "engine":
+            return self.engine_path
+        raise KillError("KILL_BAD_SCOPE")
+
+    def set(self, state: KillState, scope: str, actor: str, reason_code: str, now: dt.datetime) -> dict[str, Any]:
+        """Keep or raise the kill in `scope`'s file (atomically, under the folder lock). Returns the record.
+
+        Raises KillError(KILL_WOULD_LOWER) when the file already holds a higher state: lowering is `lower`'s job,
+        with a reason. A file that cannot be read is overwritten: a valid kill is better than a corrupt one."""
+        rec = self._kill_record(state, scope, actor, reason_code, now)
         target = self._target(scope)
-        try:
-            target.unlink(missing_ok=True)
-            _fsync_dir(self.root)
-        except OSError as e:
-            raise KillError("KILL_CLEAR_FAILED", e.__class__.__name__) from e
+        with self._locked():
+            current, unreadable = self._read_one(target)
+            if current is not None and not unreadable and current > rec["state"]:
+                raise KillError("KILL_WOULD_LOWER")
+            self._write(target, rec)
+        return rec
+
+    def lower(
+        self, state: KillState, scope: str, actor: str, reason_code: str, now: dt.datetime
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Replace `scope`'s kill with a lower one in a single rename. A reason code is required. Returns the
+        (kill_clear, kill) records for the journal. Raises KillError(KILL_NOT_LOWER) when it would not lower."""
+        cleared = self._clear_record(scope, actor, reason_code, now)
+        rec = self._kill_record(state, scope, actor, reason_code, now)
+        target = self._target(scope)
+        with self._locked():
+            current, _ = self._read_one(target)
+            if current is None or current <= rec["state"]:
+                raise KillError("KILL_NOT_LOWER")
+            self._write(target, rec)
+        return cleared, rec
+
+    def clear(self, scope: str, actor: str, reason_code: str, now: dt.datetime) -> dict[str, Any]:
+        """Remove one kill file, under the folder lock. A reason code is required. Returns the `kill_clear` record;
+        the caller journals it before acting on the clear."""
+        rec = self._clear_record(scope, actor, reason_code, now)
+        target = self._target(scope)
+        with self._locked():
+            try:
+                target.unlink(missing_ok=True)
+                _fsync_dir(self.root)
+            except OSError as e:
+                raise KillError("KILL_CLEAR_FAILED", e.__class__.__name__) from e
         return rec
