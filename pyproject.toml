@@ -1,0 +1,77 @@
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "quantdesk-core"
+version = "0.1.0"
+description = "QuantDesk shared safety library: arming, ids, hash-chained ledger, NY clock and calendar, config, kill, alerts, publish, contracts."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.12,<3.13"
+authors = [{ name = "Algorythmos Pty Ltd" }]
+dependencies = [
+    "httpx>=0.27,<1",
+    "jsonschema>=4.23,<5",
+    "pydantic>=2.9,<3",
+    "pydantic-settings>=2.6,<3",
+]
+
+[project.optional-dependencies]
+dev = [
+    "hypothesis>=6.112,<7",
+    "mypy>=1.13,<2",
+    "pytest>=8.3,<9",
+    "ruff>=0.7,<1",
+    "types-jsonschema>=4.23",
+]
+mutation = [
+    "mutmut>=3.2,<4",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/quantdesk_core"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"contracts" = "quantdesk_core/_contracts"
+
+[tool.hatch.build.targets.sdist]
+include = ["src/quantdesk_core", "contracts", "README.md", "LICENSE"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "scripts"]
+testpaths = ["tests"]
+addopts = "-q --strict-markers -p no:cacheprovider"
+xfail_strict = true
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = "src:scripts"
+files = ["src", "scripts", "tests"]
+warn_unreachable = true
+
+[tool.mutmut]
+paths_to_mutate = [
+    "src/quantdesk_core/safety.py",
+    "src/quantdesk_core/ledger.py",
+    "src/quantdesk_core/ids.py",
+    "src/quantdesk_core/kill.py",
+    "src/quantdesk_core/clock.py",
+]
+tests_dir = ["tests/"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+src = ["src", "scripts", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "BLE", "RUF", "PL", "SIM", "DTZ", "PTH", "N"]
+ignore = ["PLR0913", "PLR2004", "PLR0911", "PLR0912", "S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "PLR", "DTZ001", "PTH"]
+
+[tool.ruff.lint.pycodestyle]
+max-line-length = 240   # the one-line "Ported from" provenance headers; code itself stays within line-length
