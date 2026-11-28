@@ -393,3 +393,93 @@ def test_cancel_refused_event() -> None:
         != []
     )
     assert "cancel_refused" in contracts.schema("order_event")["properties"]["event"]["enum"]
+
+
+# ---- R8: patterns accept exactly what ajv accepts ----------------------------------------------------------------
+
+
+def _patterns() -> list[str]:
+    return sorted(
+        {n["pattern"] for name in contracts.NAMES for _, n in _nodes(contracts.schema(name)) if "pattern" in n}
+    )
+
+
+def test_r8_patterns_use_ascii_digits_and_a_strict_end() -> None:
+    for p in _patterns():
+        assert r"\d" not in p and r"\w" not in p and r"\s" not in p.replace(r"[\s\S]", ""), p
+        assert not p.endswith("$"), p
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"symbol": "ABCD\n"},
+        {"created_at": "٢٠٢٦-١٢-٠١T14:31:01Z"},
+        {"created_at": "2026-12-01T14:31:01Z\n"},
+        {"reason_code": "GAP_BREAK\n"},
+        {"engine": "gap_hunter\n"},
+    ],
+)
+def test_r8_a_trailing_newline_or_non_ascii_digit_is_refused(over: dict[str, Any]) -> None:
+    assert contracts.errors("intent", {**_intent(), **over}) != []
+
+
+def test_r8_arming_actor_with_a_newline_is_refused() -> None:
+    from quantdesk_core.safety import ArmingError, ArmingRecord
+
+    with pytest.raises(ArmingError):
+        ArmingRecord.from_dict(arm_doc(actor="owner\n"))
+
+
+PARITY = Path(__file__).resolve().parents[1] / "parity" / "pattern_cases.json"
+
+
+def test_r8_pattern_parity_file_matches_this_validator() -> None:
+    """tests/parity/pattern_cases.json: every contract pattern against hostile inputs, with the verdict both engines
+    must give. Regenerate with `python scripts/pattern_cases.py`; the TypeScript repos check it with ajv
+    (`node scripts/ajv_parity.mjs <ajv dir>`)."""
+    import pattern_cases
+
+    assert json.loads(PARITY.read_text()) == pattern_cases.build()
+    for case in json.loads(PARITY.read_text())["cases"]:
+        anchored = case["pattern"].endswith(r"(?![\s\S])")  # the one prefix pattern is production's own
+        if anchored and (case["input"].endswith("\n") or any(not c.isascii() for c in case["input"])):
+            assert case["match"] is False, case
+
+
+# ---- R9: entries are day orders with a short TTL -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "order",
+    [
+        {"type": "limit", "limit_price": 10.25, "stop_price": None, "tif": "gtc", "ttl_s": 30},
+        {"type": "limit", "limit_price": 10.25, "stop_price": None, "tif": "day", "ttl_s": None},
+        {"type": "limit", "limit_price": 10.25, "stop_price": None, "tif": "day", "ttl_s": 601},
+        {"type": "limit", "limit_price": 10.25, "stop_price": None, "tif": "day", "ttl_s": 0},
+    ],
+)
+def test_r9_entry_needs_tif_day_and_a_ttl_of_1_to_600(order: dict[str, Any]) -> None:
+    assert contracts.errors("intent", _intent(order=order)) != []
+
+
+def test_r9_gtc_only_for_protect() -> None:
+    gtc = {"type": "stop", "limit_price": None, "stop_price": 9.8, "tif": "gtc", "ttl_s": None}
+    assert contracts.errors("intent", _intent(kind="protect", side="sell", order=gtc)) == []
+    for kind in ("exit", "flatten"):
+        assert contracts.errors("intent", _intent(kind=kind, side="sell", protection=None, order=gtc)) != []
+    ok = {"type": "limit", "limit_price": 10.25, "stop_price": None, "tif": "day", "ttl_s": 600}
+    assert contracts.errors("intent", _intent(order=ok)) == []
+
+
+# ---- R19: the lock covers exactly the known contracts ------------------------------------------------------------
+
+
+def test_r19_a_known_contract_dropped_from_folder_and_lock_is_drift(tmp_path: Path) -> None:
+    d = tmp_path / "c"
+    shutil.copytree(DIR, d)
+    (d / "intent.schema.json").unlink()
+    contracts_hash.main(["--write", str(d)])
+    assert "intent.schema.json: a known contract is missing" in lock_drift(d)
+    with pytest.raises(ContractError):
+        assert_lock(d)
