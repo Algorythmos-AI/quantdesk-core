@@ -14,6 +14,14 @@ is the last line of defence and removes anything that looks like:
     separators (space, comma, dot, dash, slash) holding 7 or more digits (`123-456-789`). A plain YYYY-MM-DD date
     survives.
 
+Trade-shaped text is stripped too (re-review R13): a quantity or price of 3 or more digits next to filled, sold,
+bought, x, at, limit, stop, shares, call or put (`filled 450 x 10`); a number with thousands separators
+(`1,234 shares`); a lower-case word of 2 to 5 letters next to filled, bought, sold, call, put, strike, stop or limit
+(`aapl filled`, `spy puts`, `nvda: stop hit`), after "bought 25", or before an `0dte`; stop and target levels
+(`sl 590 tp 620`); the number after a stripped symbol (`ES 6000`); a lower-case word followed by a 3+ digit number
+(`aapl 410`); and digits after acct, account, ending, last or number (`acct ending 4321`). R multiples, percentages,
+HH:MM times and ISO dates are kept. Over-stripping a fixed word is accepted: pages are built from guards first.
+
 Reason codes survive because pages carry them in lower case (`code()`); upper-case words outside `ALLOWED_CAPS` are
 treated as symbols. What is left is cut to the page character set and length.
 """
@@ -46,6 +54,132 @@ _BIG_R: Final = re.compile(r"(?<![\w.])[-+]?\d{3,}(?:\.\d+)?(?=R\b)", re.ASCII)
 _HOST: Final = re.compile(r"\b(?:[a-z0-9-]+\.)+[a-z]{2,}\b(?:/\S*)?", re.I | re.ASCII)
 _LOWER_TICKER: Final = re.compile(r"(?<=[$#/(\[])[a-z]{1,5}\b|\b[a-z]{1,5}(?=[/)\]]|:\S)", re.ASCII)
 _MARKERS: Final = frozenset({"n", "id", "sym", "usd", "url", "addr", "path", "host"})
+_TRADE: Final = r"(?:filled|fills?|bought|buy|sold|sell|calls?|puts?|strike|stop|limit|shares?|x|at|px|tp|sl)"
+_TRADE_WORDS: Final = frozenset(
+    [
+        "filled",
+        "fill",
+        "fills",
+        "bought",
+        "buy",
+        "sold",
+        "sell",
+        "call",
+        "calls",
+        "put",
+        "puts",
+        "strike",
+        "stop",
+        "limit",
+        "share",
+        "shares",
+        "x",
+        "at",
+        "px",
+        "tp",
+        "sl",
+    ]
+)
+_STOPWORDS: Final = frozenset(
+    [
+        "a",
+        "an",
+        "as",
+        "at",
+        "be",
+        "by",
+        "do",
+        "if",
+        "in",
+        "is",
+        "it",
+        "of",
+        "on",
+        "or",
+        "to",
+        "up",
+        "us",
+        "we",
+        "and",
+        "are",
+        "but",
+        "can",
+        "day",
+        "for",
+        "had",
+        "has",
+        "its",
+        "new",
+        "not",
+        "now",
+        "off",
+        "old",
+        "one",
+        "per",
+        "run",
+        "set",
+        "the",
+        "two",
+        "via",
+        "was",
+        "all",
+        "any",
+        "due",
+        "ran",
+        "hit",
+        "back",
+        "down",
+        "from",
+        "with",
+        "then",
+        "than",
+        "over",
+        "each",
+        "none",
+        "open",
+        "close",
+        "after",
+        "since",
+        "until",
+        "under",
+        "early",
+        "late",
+        "next",
+        "last",
+        "entry",
+        "jobs",
+        "left",
+        "more",
+        "less",
+        "only",
+        "same",
+        "some",
+        "time",
+        "once",
+        "when",
+        "while",
+        "ok",
+        "no",
+        "yes",
+    ]
+)
+_NUM: Final = r"(?<![\w:.\-])\d[\d,]*(?:\.\d+)?(?![\w:\-%]|\.\d)"
+_NUM_AFTER_TRADE: Final = re.compile(rf"\b(filled|fills?|sold|bought|buy|sell|x|at|px)(\s+)({_NUM})", re.I | re.ASCII)
+_NUM_BEFORE_TRADE: Final = re.compile(
+    rf"({_NUM})(?=\s+(?:x|limit|stop|shares?|calls?|puts?|strike)\b)", re.I | re.ASCII
+)
+_THOUSANDS: Final = re.compile(r"(?<![\w.])\d{1,3}(?:,\d{3})+(?:\.\d+)?(?![\w%])", re.ASCII)
+_LEVELS: Final = re.compile(rf"\b(sl|tp|target|tgt)(\s*:?\s*)({_NUM})", re.I | re.ASCII)
+_ACCT_DIGITS: Final = re.compile(r"\b(acct|account|ending|last|number|no)(\s*[:#]?\s*)\d{2,}\b", re.I | re.ASCII)
+_SYM_NUM: Final = re.compile(rf"\(sym\)(\s*[:@]?\s*){_NUM}", re.ASCII)
+_WORD_BEFORE_TRADE: Final = re.compile(
+    r"\b([a-z]{2,5})(?=:?\s+(?:filled|fills?|bought|sold|calls?|puts?|strike|stop|limit)\b)", re.ASCII
+)
+_WORD_AFTER_TRADE: Final = re.compile(r"\b(filled|bought|sold|calls|puts|strike)( )([a-z]{2,5})\b", re.ASCII)
+_WORD_AFTER_FILL: Final = re.compile(r"\b(bought|sold|filled|buy|sell)(\s+\d[\d,]*\s+)([a-z]{2,5})\b", re.ASCII)
+_WORD_BEFORE_N: Final = re.compile(r"\b([a-z]{2,5})(?=\s+\(n\))", re.ASCII)  # "spy (n)" after a strike was cut
+_WORD_BEFORE_DTE: Final = re.compile(r"\b([a-z]{2,5})(?=\s+\d+dte\b)", re.ASCII)
+_WORD_THEN_BIG: Final = re.compile(r"\b([a-z]{2,5})(\s+)((?<![\w:.\-])\d{3,}(?:\.\d+)?(?![\w:\-%]|\.\d))", re.ASCII)
 _DECIMAL: Final = re.compile(r"(?<![\w.])[-+]?(?>\d[\d,]*\.\d+)(?!\.\d|\d|R(?![A-Za-z0-9])|%)")
 _PRICE_WORD: Final = re.compile(r"(?:@|\bat|\bpx|\bprice|\blimit|\bstop)\s*[-+]?(?>\d[\d,]*(?:\.\d+)?)(?![:\d])", re.I)
 _CAPS: Final = re.compile(r"\b[A-Z]{1,6}(?:\.[A-Z])?\b")
@@ -80,6 +214,31 @@ def _lower_ticker(m: re.Match[str]) -> str:
     return m.group(0) if m.group(0) in _MARKERS else "(sym)"
 
 
+def _ticker_word(w: str) -> str:
+    """A lower-case word that sits where a ticker would: `(sym)`, unless it is a common word, a trade word or a
+    marker."""
+    return w if w in _STOPWORDS or w in _TRADE_WORDS or w in _MARKERS else "(sym)"
+
+
+def _big(num: str) -> bool:
+    return sum(c.isdigit() for c in num.split(".", maxsplit=1)[0]) >= 3
+
+
+def _trade_pass(t: str) -> str:
+    t = _THOUSANDS.sub("(n)", t)
+    t = _ACCT_DIGITS.sub(lambda m: f"{m.group(1)}{m.group(2)}(id)", t)
+    t = _LEVELS.sub(lambda m: f"{m.group(1)}{m.group(2)}(n)", t)
+    t = _NUM_AFTER_TRADE.sub(lambda m: m.group(0) if not _big(m.group(3)) else f"{m.group(1)}{m.group(2)}(n)", t)
+    t = _NUM_BEFORE_TRADE.sub(lambda m: "(n)" if _big(m.group(1)) else m.group(1), t)
+    t = _SYM_NUM.sub(lambda m: f"(sym){m.group(1)}(n)", t)
+    t = _WORD_AFTER_FILL.sub(lambda m: f"{m.group(1)}{m.group(2)}{_ticker_word(m.group(3))}", t)
+    t = _WORD_BEFORE_TRADE.sub(lambda m: _ticker_word(m.group(1)), t)
+    t = _WORD_AFTER_TRADE.sub(lambda m: f"{m.group(1)}{m.group(2)}{_ticker_word(m.group(3))}", t)
+    t = _WORD_BEFORE_DTE.sub(lambda m: _ticker_word(m.group(1)), t)
+    t = _WORD_BEFORE_N.sub(lambda m: _ticker_word(m.group(1)), t)
+    return _WORD_THEN_BIG.sub(lambda m: f"{_ticker_word(m.group(1))}{m.group(2)}(n)", t)
+
+
 def _pass(t: str) -> str:
     t = _URL.sub("(url)", t)
     t = _EMAIL.sub("(addr)", t)
@@ -96,6 +255,7 @@ def _pass(t: str) -> str:
     t = _DECIMAL.sub("(n)", t)
     t = _CAPS.sub(_caps, t)
     t = _LOWER_TICKER.sub(_lower_ticker, t)
+    t = _trade_pass(t)
     t = _NOT_PAGE.sub(" ", t)
     return _SPACES.sub(" ", t).strip()
 

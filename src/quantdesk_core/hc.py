@@ -5,10 +5,15 @@
     https://hc-ping.com/<ping key>/<slug>/fail     failure or refusal (a refusal exits 0 but is not a success)
     https://hc-ping.com/<ping key>/<slug>/start    started
 
-The ping key is a secret file (`qd_hc_ping_key`). healthchecks.io takes it only in the URL path, so the URL is built
-as an `httpx.URL` at the moment of sending and is never put in a string this module logs or raises; the client comes
-from `config.http_client`, which holds the httpx loggers (which print request URLs) at WARNING (review R6). Pings never raise and never block longer than the timeout. Bodies
-go through the page scrubber and say which host sent them.
+The ping key is a secret file (`qd_hc_ping_key`). healthchecks.io takes it only in the URL path, but the key never
+enters a URL string that httpx or this module can log or show (review R6, re-review residual): every request is
+built with the placeholder `KEY_PLACEHOLDER` in the path, and a wrapping transport (`_KeyTransport`) swaps the real
+key in on a copy of the request just before it goes on the wire. httpx logs the request it was given, so even an
+application that raises the httpx loggers to DEBUG prints only the placeholder. The loggers are also held at
+WARNING whenever a client is built, and `repr` of both classes leaves the key out.
+
+Pings never raise and never block longer than the timeout. Bodies go through the page scrubber and say which host
+sent them.
 """
 
 from __future__ import annotations
@@ -21,13 +26,39 @@ from typing import Final
 import httpx
 from pydantic import SecretStr
 
-from quantdesk_core.config import SECRETS_DIR, FileSecrets, http_client, https_origin
+from quantdesk_core.config import SECRETS_DIR, FileSecrets, http_client, http_transport, https_origin
 from quantdesk_core.sanitise import scrub
 
 DEFAULT_BASE: Final = "https://hc-ping.com"
 SIGNALS: Final = frozenset({"", "fail", "start", "log"})
 SLUG_RE: Final = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 BODY_MAX: Final = 2000
+KEY_PLACEHOLDER: Final = "__qd_ping_key__"
+
+
+class _KeyTransport(httpx.BaseTransport):
+    """Puts the ping key into the path of a copy of each request, at the last moment before the wire."""
+
+    def __init__(self, inner: httpx.BaseTransport, key: SecretStr) -> None:
+        self._inner, self._key = inner, key
+
+    def __repr__(self) -> str:
+        return "_KeyTransport()"
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if not path.startswith(f"/{KEY_PLACEHOLDER}/"):
+            raise httpx.UnsupportedProtocol("a healthchecks request without the key placeholder")
+        real = httpx.Request(
+            request.method,
+            request.url.copy_with(path=path.replace(KEY_PLACEHOLDER, self._key.get_secret_value(), 1)),
+            headers=request.headers,
+            content=request.content,
+        )
+        return self._inner.handle_request(real)
+
+    def close(self) -> None:
+        self._inner.close()
 
 
 class HcSecrets(FileSecrets):
@@ -41,22 +72,22 @@ class HealthChecks:
         host_id: str,
         base: str = DEFAULT_BASE,
         *,
-        client: httpx.Client | None = None,
+        transport: httpx.BaseTransport | None = None,
         timeout_s: float = 5.0,
         proxy: str | None = None,
     ) -> None:
+        """`transport` replaces the network transport (tests pass a mock); the key transport always wraps it."""
         if not SLUG_RE.fullmatch(host_id):
             raise ValueError("host_id must be a slug")
-        self._key = ping_key
         self.host_id = host_id
         self.base = https_origin(base)
-        self._client = client or http_client(timeout_s, proxy)
+        self._client = http_client(timeout_s, transport=_KeyTransport(transport or http_transport(proxy), ping_key))
 
     def __repr__(self) -> str:
         return f"HealthChecks(host_id={self.host_id!r}, base={self.base!r})"
 
     def _url(self, slug: str, signal: str) -> httpx.URL:
-        parts = [self._key.get_secret_value(), slug] + ([signal] if signal else [])
+        parts = [KEY_PLACEHOLDER, slug] + ([signal] if signal else [])
         return httpx.URL(self.base).copy_with(path="/" + "/".join(parts))
 
     @classmethod

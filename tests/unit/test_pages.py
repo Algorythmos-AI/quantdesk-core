@@ -214,7 +214,7 @@ def test_hc_ping_urls_and_scrubbed_bodies() -> None:
         seen.append(req)
         return httpx.Response(200)
 
-    hc = HealthChecks(SecretStr("pk"), "gw-1", client=_client(ok))
+    hc = HealthChecks(SecretStr("pk"), "gw-1", transport=httpx.MockTransport(ok))
     assert hc.ping("qd-gateway", "fail", f"ABCD at 191.23 {FAKE_LIVE_ACCOUNT}")
     assert seen[0].url.path == "/pk/qd-gateway/fail"
     body = seen[0].content.decode()
@@ -227,7 +227,7 @@ def test_hc_never_raises() -> None:
     def boom(req: httpx.Request) -> httpx.Response:
         raise httpx.ReadTimeout("slow")
 
-    hc = HealthChecks(SecretStr("pk"), "gw-1", client=_client(boom))
+    hc = HealthChecks(SecretStr("pk"), "gw-1", transport=httpx.MockTransport(boom))
     assert hc.ping("qd-gateway") is False
     hc.ping_async("qd-gateway").join(5)
 
@@ -409,26 +409,42 @@ def test_no_topic_and_no_relay_is_refused_and_a_relay_needs_its_key(tmp_path: Pa
 def test_r6_no_key_or_topic_in_any_log_line(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     import logging
 
-    from quantdesk_core.config import http_client
+    seen: list[httpx.Request] = []
 
-    http_client(1.0).close()  # sets httpx and httpcore to WARNING
+    def ok(req: httpx.Request) -> httpx.Response:
+        seen.append(req)
+        return httpx.Response(200)
+
     caplog.set_level(logging.DEBUG)
-    ok = _client(lambda r: httpx.Response(200))
-    HealthChecks(SecretStr("PINGKEY123"), "gw-1", client=ok).heartbeat()
-    Alerts(tmp_path, SecretStr("TOPIC123"), client=ok).notify("t", "m")
-    assert "PINGKEY123" not in caplog.text and "TOPIC123" not in caplog.text
-    logging.getLogger("httpx").setLevel(logging.NOTSET)  # control: without the guard the key does leak
+    hc = HealthChecks(SecretStr("PINGKEY123"), "gw-1", transport=httpx.MockTransport(ok))
+    Alerts(tmp_path, SecretStr("TOPIC123"), client=_client(ok)).notify("t", "m")
+    for name in ("httpx", "httpcore"):  # an application that raises the httpx logs to DEBUG
+        logging.getLogger(name).setLevel(logging.DEBUG)
     try:
-        HealthChecks(SecretStr("PINGKEY123"), "gw-1", client=ok).heartbeat()
-        assert "PINGKEY123" in caplog.text
+        assert hc.heartbeat()
+        assert hc.ping("qd-gateway", "fail", "x")
     finally:
-        http_client(1.0).close()
-    assert "PINGKEY123" not in repr(HealthChecks(SecretStr("PINGKEY123"), "gw-1", client=ok))
+        for name in ("httpx", "httpcore"):
+            logging.getLogger(name).setLevel(logging.WARNING)
+    assert "HTTP Request" in caplog.text and "__qd_ping_key__" in caplog.text  # the logs ran, with the placeholder
+    assert "PINGKEY123" not in caplog.text and "TOPIC123" not in caplog.text
+    assert seen[1].url.path == "/PINGKEY123/qd-host-gw-1"  # the wire still carries the key
+    assert seen[2].url.path == "/PINGKEY123/qd-gateway/fail"
+    assert "PINGKEY123" not in repr(hc) and "PINGKEY123" not in repr(hc._client._transport)
+
+
+def test_r6_injected_clients_still_quieten_the_httpx_logs(tmp_path: Path) -> None:
+    import logging
+
+    logging.getLogger("httpx").setLevel(logging.NOTSET)
+    Alerts(tmp_path, SecretStr("t"), client=_client(lambda r: httpx.Response(200)))
+    assert logging.getLogger("httpx").level == logging.WARNING
 
 
 def test_r7_default_clients_ignore_the_environment_and_refuse_redirects(tmp_path: Path) -> None:
     a = Alerts(tmp_path, SecretStr("t"))
     h = HealthChecks(SecretStr("k"), "gw-1")
+    assert isinstance(h._client._transport._inner, httpx.HTTPTransport)  # type: ignore[attr-defined]
     r = Alerts.for_relay(tmp_path, RELAY, KEY_ID, PUB_KEY)
     for c in (a._client, h._client, r._client):
         assert c.follow_redirects is False and c.trust_env is False
@@ -522,3 +538,122 @@ def test_r13_scrubber_keeps_dates_times_and_small_r() -> None:
     assert scrub(text) == text
     assert scrub("450R") == "(n)R"
     assert r_multiple(150) == "?"
+
+
+# ---- N5: the Pager never swallows a lost priority-5 page ---------------------------------------------------------
+
+
+def test_n5_pager_re_raises_a_lost_priority_5_page(tmp_path: Path) -> None:
+    from quantdesk_core.alerts import PageLostError
+
+    def down(req: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("down")
+
+    p = Pager(Alerts(_dead_spool(tmp_path), SecretStr("t"), client=_client(down)))
+    p.fire("journal", "journal failure", "entries off", priority=5)
+    with pytest.raises(PageLostError):
+        p.close(5)
+    assert p.lost == 1
+    p.check()  # raised once, then cleared
+
+
+def test_n5_pager_raises_on_the_next_fire_and_on_check(tmp_path: Path) -> None:
+    from quantdesk_core.alerts import PageLostError
+
+    def down(req: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("down")
+
+    p = Pager(Alerts(_dead_spool(tmp_path), SecretStr("t"), client=_client(down)))
+    p.fire("a", "t", "m", priority=5)
+    for _ in range(200):
+        if p.lost:
+            break
+        threading.Event().wait(0.01)
+    with pytest.raises(PageLostError):
+        p.fire("b", "t", "m", priority=3)
+    p.fire("c", "t", "m", priority=3)  # once raised, it is cleared
+    p.close(5)
+
+
+# ---- R11: a key that keeps firing pages again every 30 minutes ---------------------------------------------------
+
+
+def test_r11_a_persistent_condition_re_pages_every_30_minutes(tmp_path: Path) -> None:
+    sent: list[str] = []
+    clock = {"t": 1764421800.0}
+
+    def ok(req: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(req.content)["title"])
+        return httpx.Response(200)
+
+    a = Alerts(tmp_path, SecretStr("t"), client=_client(ok), clock=lambda: clock["t"])
+    assert a.fire("unprotected", "stop missing", "m", priority=5)
+    clock["t"] += 600
+    assert not a.fire("unprotected", "stop missing", "m", priority=5)  # same 30-minute bucket
+    clock["t"] += 1800
+    assert a.fire("unprotected", "stop missing", "m", priority=5)  # next bucket: pages again
+    assert len(sent) == 2
+    state = json.loads((tmp_path / "state.json").read_text())
+    assert all("@" in k for k in state) and len(state) == 2
+    assert a.resolve("unprotected", "stop back", "m")  # one recovery for every bucket
+    assert not a.resolve("unprotected", "stop back", "m")
+    assert a.once_per_day("summary", "t", "m", day=dt.date(2026, 12, 1))
+    clock["t"] += 3600
+    assert not a.once_per_day("summary", "t", "m", day=dt.date(2026, 12, 1))  # no re-page for a daily key
+
+
+def test_r11_old_latches_are_pruned(tmp_path: Path) -> None:
+    clock = {"t": 1764421800.0}
+    a = Alerts(tmp_path, SecretStr("t"), client=_client(lambda r: httpx.Response(200)), clock=lambda: clock["t"])
+    a.fire("k", "t", "m")
+    clock["t"] += 3 * 86400
+    a.fire("other", "t", "m")
+    assert list(json.loads((tmp_path / "state.json").read_text())) == [f"other@{int(clock['t'] // 1800)}"]
+
+
+@pytest.mark.parametrize("host", ["host-gateway", "ip6-localhost", "ip6-loopback"])
+def test_r12_names_the_resolver_maps_to_the_host_are_refused(host: str) -> None:
+    with pytest.raises(ValueError):
+        relay_url_from({"QD_ALERT_RELAY_URL": f"http://{host}:8000/internal/alerts"})
+    assert relay_url_from({"QD_ALERT_RELAY_URL": "http://api:8000/internal/alerts"})
+
+
+# ---- R13 (re-review): the reviewer's exact inputs --------------------------------------------------------------
+
+R13_REREVIEW = {
+    "filled 450 x 10": ["450"],
+    "1,234 shares": ["1,234", "234"],
+    "aapl filled": ["aapl"],
+    "spy 600 call": ["spy", "600"],
+    "bought 25 tsla": ["tsla"],
+    "spy puts": ["spy"],
+    "qqq 0dte": ["qqq"],
+    "nvda: stop hit": ["nvda"],
+    "410 limit": ["410"],
+    "sl 590 tp 620": ["590", "620"],
+    "ES 6000": ["ES", "6000"],
+    "pos 3 aapl 410": ["aapl", "410"],
+    "acct ending 4321": ["4321"],
+}
+
+
+@pytest.mark.parametrize(("text", "leaks"), R13_REREVIEW.items())
+def test_r13_rereview_inputs_are_stripped(text: str, leaks: list[str]) -> None:
+    out = scrub(text)
+    for leak in leaks:
+        assert leak not in out.split() and leak not in out.replace("(", " ").replace(")", " ").split(), (leak, out)
+    assert PAGE_CHARS.fullmatch(out) and scrub(out) == out
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "gateway journal_failure at 09:30 ET on 2026-12-01: 3 entries off, +1.25R today, -3%",
+        "(delayed: raised 2026-12-01 09:30 ET) 12R and +1.25R, 3 entries",
+        "latch: entries off, stop missing",
+        "version 0.1.0 at 16:00 ET",
+        "+12.5% and -0.75R",
+    ],
+)
+def test_r13_keeps_r_multiples_percentages_times_and_dates(text: str) -> None:
+    assert scrub(text) == text

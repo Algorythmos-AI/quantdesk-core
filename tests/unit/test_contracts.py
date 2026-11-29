@@ -483,3 +483,12 @@ def test_r19_a_known_contract_dropped_from_folder_and_lock_is_drift(tmp_path: Pa
     assert "intent.schema.json: a known contract is missing" in lock_drift(d)
     with pytest.raises(ContractError):
         assert_lock(d)
+
+
+def test_r8_the_validator_layer_itself_is_ascii_and_strict_at_the_end() -> None:
+    """Defence in depth: even a pattern written the old way is run as ajv runs it."""
+    old_style = contracts.compile_pattern(r"^\d{4}$")
+    assert old_style.search("2026") and not old_style.search("2026\n") and not old_style.search("٢٠٢٦")
+    assert contracts.compile_pattern(r"^a\$").search("a$")
+    v = contracts._Validator({"type": "string", "pattern": r"^\d+$"})
+    assert v.is_valid("12") and not v.is_valid("12\n") and not v.is_valid("١٢")

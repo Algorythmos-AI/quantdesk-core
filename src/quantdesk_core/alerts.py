@@ -42,7 +42,14 @@ import httpx
 from pydantic import SecretStr
 
 from quantdesk_core.clock import ET
-from quantdesk_core.config import SECRETS_DIR, FileSecrets, http_client, https_origin, internal_label
+from quantdesk_core.config import (
+    SECRETS_DIR,
+    FileSecrets,
+    http_client,
+    https_origin,
+    internal_label,
+    quiet_http_logs,
+)
 from quantdesk_core.errors import FailClosedError
 from quantdesk_core.publish import PublishSecrets, signed_headers
 from quantdesk_core.sanitise import render, scrub
@@ -54,6 +61,8 @@ SPOOL_MAX_FILES: Final = 200
 LATE_AFTER: Final = dt.timedelta(minutes=2)
 SEND_TIMEOUT_S: Final = 5.0
 RELAY_SETTING: Final = "QD_ALERT_RELAY_URL"
+REPAGE_S: Final = 1800  # a key that keeps firing pages again every 30 minutes (review R11)
+KEEP_BUCKETS: Final = 96  # latches older than two days are pruned
 KEY_MAX: Final = 80
 
 
@@ -159,6 +168,7 @@ class Alerts:
         self._clock = clock
         self._topic = topic
         self.server = https_origin(server)
+        quiet_http_logs()  # also for an injected client
         self._client = client or http_client(SEND_TIMEOUT_S, proxy)
 
     @classmethod
@@ -288,32 +298,56 @@ class Alerts:
             sent += 1
         return sent
 
+    def _bucket(self) -> int:
+        return int(self._clock() // REPAGE_S)
+
     def fire(self, key: str, title: str, message: str, priority: int = 4) -> bool:
-        """Page when `key` starts firing; True when the page was delivered or spooled. Repeats while it keeps firing
-        are not sent. The key is latched only after the page was delivered or spooled (review R11), so a lost page
+        """Page when `key` starts firing; True when the page was delivered or spooled.
+
+        Repeats while it keeps firing are not sent, but the latch lives only for one 30-minute bucket (state key
+        `<key>@<bucket>`, review R11): a condition that is still firing pages again in the next bucket, so a lasting
+        problem is never silent. The key is latched only after the page was delivered or spooled, so a lost page
         leaves it unlatched and the next `fire` tries again. A lost priority-5 page raises PageLostError."""
+        return self._fire(f"{key}@{self._bucket()}", key, title, message, priority)
+
+    def _fire(self, state_key: str, page_key: str, title: str, message: str, priority: int) -> bool:
         try:
             with _locked(self.root):
-                if (_read_state(self.root).get(key) or {}).get("firing"):
+                if (_read_state(self.root).get(state_key) or {}).get("firing"):
                     return False
         except OSError:
             pass  # no state: page anyway rather than stay silent
-        if self._deliver(title, message, priority, key) == "lost":
+        if self._deliver(title, message, priority, page_key) == "lost":
             return False
         with contextlib.suppress(OSError), _locked(self.root):
-            state = _read_state(self.root)
-            state[key] = {"firing": True, "since": _now().isoformat()}
+            state = self._pruned(_read_state(self.root))
+            state[state_key] = {"firing": True, "since": _now().isoformat()}
             _write_state(self.root, state)
         return True
 
+    def _pruned(self, state: dict[str, Any]) -> dict[str, Any]:
+        """Drop latches of buckets more than two days old, so the state file stays small."""
+        oldest = self._bucket() - KEEP_BUCKETS
+        out = {}
+        for k, v in state.items():
+            _, at, bucket = k.rpartition("@")
+            if at and bucket.isdigit() and int(bucket) < oldest:
+                continue
+            out[k] = v
+        return out
+
     def resolve(self, key: str, title: str, message: str, priority: int = 2) -> bool:
-        """A recovery page when `key` was firing; otherwise nothing."""
+        """A recovery page when `key` was firing (in any bucket); otherwise nothing."""
         try:
             with _locked(self.root):
                 state = _read_state(self.root)
-                if not (state.get(key) or {}).get("firing"):
+                mine = [
+                    k for k, v in state.items() if (k == key or k.startswith(f"{key}@")) and (v or {}).get("firing")
+                ]
+                if not mine:
                     return False
-                state[key] = {"firing": False, "resolved": _now().isoformat()}
+                for k in mine:
+                    state[k] = {"firing": False, "resolved": _now().isoformat()}
                 _write_state(self.root, state)
         except OSError:
             return False
@@ -321,32 +355,50 @@ class Alerts:
         return True
 
     def once_per_day(self, key: str, title: str, message: str, priority: int = 3, day: dt.date | None = None) -> bool:
+        """At most one page per `key` per New York day (no 30-minute re-page)."""
         d = day or _now().astimezone(ET).date()
-        return self.fire(f"{key}:{d.isoformat()}", title, message, priority)
+        return self._fire(f"{key}:{d.isoformat()}", key, title, message, priority)
 
 
 class Pager:
     """Pages for a trading loop that must never wait on the network: a bounded queue and one daemon thread.
-    A full queue drops the page and counts it in `dropped`."""
+    A full queue drops the page and counts it in `dropped`.
+
+    Caller contract (re-review N5): a priority-5 page that the thread could neither deliver nor spool is NOT
+    swallowed. It is counted in `lost` and the `PageLostError` is re-raised in the caller's thread by the next
+    `fire`, `resolve`, `check` or `close`. The caller must treat it as fail closed: stop entries (disarm) at once and
+    keep managing exits. Trading loops call `check()` in their entry gate."""
 
     def __init__(self, alerts: Alerts, maxsize: int = 64) -> None:
         self.alerts = alerts
         self.dropped = 0
+        self.lost = 0
+        self._pending: PageLostError | None = None
+        self._mu = threading.Lock()
         self._q: queue.Queue[tuple[Callable[..., bool], tuple[Any, ...]] | None] = queue.Queue(maxsize=maxsize)
         self._t = threading.Thread(target=self._drain, name="pager", daemon=True)
         self._t.start()
 
     def fire(self, key: str, title: str, message: str, priority: int = 4) -> None:
+        """Queue a page. Raises PageLostError if an earlier priority-5 page was lost."""
         self._put(self.alerts.fire, (key, title, message, priority))
 
     def resolve(self, key: str, title: str, message: str) -> None:
         self._put(self.alerts.resolve, (key, title, message))
+
+    def check(self) -> None:
+        """Raise the PageLostError of a lost priority-5 page, once; nothing otherwise."""
+        with self._mu:
+            err, self._pending = self._pending, None
+        if err is not None:
+            raise err
 
     def _put(self, fn: Callable[..., bool], args: tuple[Any, ...]) -> None:
         try:
             self._q.put_nowait((fn, args))
         except queue.Full:
             self.dropped += 1
+        self.check()
 
     def _drain(self) -> None:
         while True:
@@ -354,10 +406,18 @@ class Pager:
             if item is None:
                 return
             fn, args = item
-            with contextlib.suppress(Exception):
+            try:
                 fn(*args)
+            except PageLostError as e:
+                with self._mu:
+                    self.lost += 1
+                    self._pending = e
+            except Exception:  # noqa: BLE001, S110 — any other delivery fault must not take the pager thread down
+                pass
 
     def close(self, timeout_s: float = 15.0) -> None:
+        """Deliver what is queued (waiting at most `timeout_s`), then raise any lost priority-5 page."""
         with contextlib.suppress(queue.Full):
             self._q.put(None, timeout=timeout_s)
             self._t.join(timeout_s)
+        self.check()

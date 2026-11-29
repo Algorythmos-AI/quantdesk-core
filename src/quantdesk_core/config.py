@@ -75,7 +75,7 @@ HOSTS: Final = MappingProxyType(
     }
 )
 _LABEL: Final = re.compile(r"[a-z][a-z0-9-]{0,62}", re.ASCII)
-_RESERVED_LABELS: Final = frozenset({"localhost", "metadata"})
+_RESERVED_LABELS: Final = frozenset({"localhost", "metadata", "host-gateway", "ip6-localhost", "ip6-loopback"})
 
 
 def https_url(url: str) -> str:
@@ -96,7 +96,8 @@ def https_origin(url: str) -> str:
 
 def internal_label(host: object) -> str:
     """`host` when it is one DNS label naming a service on the internal network: starts with a letter (so never a
-    numeric or hex IP), lower case, and not `localhost` or `metadata` (review R12). ValueError otherwise."""
+    numeric or hex IP), lower case, and not a name the container's resolver maps to the host or loopback
+    (`localhost`, `metadata`, `host-gateway`, `ip6-localhost`, `ip6-loopback`; reviews R12). ValueError otherwise."""
     if not isinstance(host, str) or not _LABEL.fullmatch(host) or host in _RESERVED_LABELS:
         raise ValueError("not an internal service name")
     return host
@@ -120,14 +121,22 @@ def quiet_http_logs() -> None:
         logging.getLogger(name).setLevel(logging.WARNING)
 
 
-def http_client(timeout_s: float, proxy: str | None = None) -> httpx.Client:
-    """The one way core builds an HTTP client: no environment, no redirects, quiet logs (reviews R6, R7)."""
+def http_transport(proxy: str | None = None) -> httpx.HTTPTransport:
+    """The network transport core uses: no environment, and the egress proxy only when it is passed explicitly."""
+    return httpx.HTTPTransport(trust_env=False, proxy=internal_proxy_url(proxy) if proxy is not None else None)
+
+
+def http_client(
+    timeout_s: float, proxy: str | None = None, transport: httpx.BaseTransport | None = None
+) -> httpx.Client:
+    """The one way core builds an HTTP client: no environment, no redirects, quiet logs (reviews R6, R7).
+    `transport` replaces the network transport (a wrapper of `http_transport`, or a test's mock)."""
     quiet_http_logs()
     return httpx.Client(
         timeout=timeout_s,
         follow_redirects=False,
         trust_env=False,
-        proxy=internal_proxy_url(proxy) if proxy is not None else None,
+        transport=transport or http_transport(proxy),
     )
 
 

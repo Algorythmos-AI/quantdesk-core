@@ -33,7 +33,11 @@ from quantdesk_core.config import Environment
 from quantdesk_core.errors import FailClosedError
 
 OFF_VALUES: Final = frozenset({"0", "false", "no", "off"})
-ARM_LATEST_ET: Final = dt.time(16, 30)  # an arming covers one session: it ends that New York day, by 16:30 (R22)
+# An arming covers one session: it ends on the New York day it was issued, by 16:30 ET (review R22). That is the
+# outer bound core can check without a calendar. The calendar-aware cap (expires_at no later than that session's
+# close, 13:00 on a half day, and no arming on a closed day) is enforced by quantdesk-execution's arming check,
+# which holds the broker calendar.
+ARM_LATEST_ET: Final = dt.time(16, 30)
 PAPER_PREFIX: Final = "PA"  # the broker's paper account numbers start with this; never traded here
 _ACCOUNT_NUMBER: Final = re.compile(r"[A-Z0-9]{6,20}")
 
