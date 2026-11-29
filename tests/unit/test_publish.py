@@ -189,3 +189,24 @@ def test_r7_default_client_ignores_the_environment_and_refuses_redirects(monkeyp
     for bad in ("http://squid", "https://squid:3128", "http://evil.example:3128", "http://10.0.0.1:3128"):
         with pytest.raises(ValueError):
             Publisher("https://api.example.test/i", "gateway-1", KEY, proxy=bad)
+
+
+def test_n2_signing_never_runs_ahead_of_the_clock() -> None:
+    clock = {"t": 1764421800.0}
+    stamps: list[tuple[float, int]] = []
+
+    def ok(req: httpx.Request) -> httpx.Response:
+        stamps.append((clock["t"], int(req.headers[TS_HEADER])))
+        return httpx.Response(202)
+
+    p = Publisher("https://api.example.test/i", "gateway-1", KEY, client=_client(ok), clock=lambda: clock["t"])
+    for i in range(10):  # 10 different bodies over 10 s
+        p.send(f'{{"n":{i}}}'.encode())
+        clock["t"] += 1.0
+    assert all(abs(ts - t) <= 1 for t, ts in stamps)
+    stamps.clear()
+    for i in range(400):  # a burst of 400 different bodies in one second
+        p.send(f'{{"b":{i}}}'.encode())
+    assert {ts for _, ts in stamps} == {int(clock["t"])}
+    p.send(b'{"b":399}')  # the same body again, same second: moved on by one
+    assert stamps[-1][1] == int(clock["t"]) + 1

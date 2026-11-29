@@ -31,7 +31,7 @@ from typing import Final
 import httpx
 from pydantic import SecretStr
 
-from quantdesk_core.config import SECRETS_DIR, FileSecrets, http_client, https_url
+from quantdesk_core.config import SECRETS_DIR, FileSecrets, http_client, https_url, quiet_http_logs
 
 TS_HEADER: Final = "x-qd-timestamp"
 SIG_HEADER: Final = "x-qd-signature"
@@ -108,19 +108,26 @@ class Publisher:
         self.url = https_url(url)
         self.key_id = key_id
         self._key = key
+        quiet_http_logs()  # also for an injected client
         self._client = client or http_client(timeout_s, proxy)
         self._clock, self._sleep = clock, sleep
-        self._last_ts = 0
+        self._last: tuple[str, int] = ("", 0)  # (sha256 of the body last signed, the second it was signed at)
 
     @classmethod
-    def from_secrets(cls, url: str, key_id: str, secrets_dir: Path = SECRETS_DIR) -> Publisher:
-        return cls(url, key_id, PublishSecrets.load(secrets_dir).qd_publish_key)
+    def from_secrets(
+        cls, url: str, key_id: str, secrets_dir: Path = SECRETS_DIR, proxy: str | None = None
+    ) -> Publisher:
+        return cls(url, key_id, PublishSecrets.load(secrets_dir).qd_publish_key, proxy=proxy)
 
     def headers(self, body: bytes) -> dict[str, str]:
-        """Signed at the clock's second, or one past the last send's if that is not later: every try of a POST has
-        its own second, because the api treats an identical POST in the same second as a replay."""
-        ts = max(int(self._clock()), self._last_ts + 1)
-        self._last_ts = ts
+        """Signed at the clock's second. Only a re-send of the SAME body is moved on, to `max(now, last + 1)`,
+        because the api treats an identical POST in the same second as a replay; a different body is always signed
+        at the clock's own second, so the timestamp never runs ahead of the clock (re-review N2)."""
+        digest = hashlib.sha256(body).hexdigest()
+        now = int(self._clock())
+        last_digest, last_ts = self._last
+        ts = max(now, last_ts + 1) if digest == last_digest else now
+        self._last = (digest, ts)
         return signed_headers(body, self.key_id, self._key, ts)
 
     def send(self, body: bytes, tries: int = 3, deadline: float | None = None) -> SendResult:
