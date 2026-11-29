@@ -8,10 +8,12 @@ import pytest
 from quantdesk_core.kill import KillError, KillFiles, KillState
 from tests.unit.helpers import NOW
 
+ENGINES = ("gap_hunter", "options_clone")
+
 
 def _kf(tmp_path: Path, engine: str = "gap_hunter") -> KillFiles:
     (tmp_path / "kill").mkdir(exist_ok=True)
-    return KillFiles(tmp_path / "kill", engine)
+    return KillFiles(tmp_path / "kill", engine, engines=ENGINES)
 
 
 def test_no_kill_files_means_entries_allowed(tmp_path: Path) -> None:
@@ -58,7 +60,7 @@ def test_unreadable_permissions_are_on(tmp_path: Path) -> None:
 
 
 def test_a_missing_kill_folder_is_on(tmp_path: Path) -> None:
-    r = KillFiles(tmp_path / "nowhere", "gap_hunter").read()
+    r = KillFiles(tmp_path / "nowhere", "gap_hunter", engines=ENGINES).read()
     assert r.state is KillState.NO_ENTRIES and r.unreadable
 
 
@@ -96,7 +98,7 @@ def test_set_validates_against_the_contract(tmp_path: Path) -> None:
 @pytest.mark.parametrize("engine", ["ROOT", "root", "", "Gap-Hunter", "../x"])
 def test_bad_engine_names(tmp_path: Path, engine: str) -> None:
     with pytest.raises(KillError):
-        KillFiles(tmp_path, engine)
+        KillFiles(tmp_path, engine, engines=(*ENGINES, engine))
 
 
 # ---- R2: set only raises; lowering is `lower`, with a reason, in one rename -------------------------------------
@@ -167,7 +169,24 @@ def test_set_fsyncs_the_file_and_the_folder(tmp_path: Path, monkeypatch: pytest.
 # ---- R3: an unknown file in the kill folder is a kill ------------------------------------------------------------
 
 
-@pytest.mark.parametrize("name", ["KILL", "root", "Root", "kill.txt", "GAP_HUNTER", "x"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "KILL",
+        "root",
+        "Root",
+        "kill.txt",
+        "GAP_HUNTER",
+        "x",
+        "kill",
+        "stop",
+        "halt",
+        "killswitch",
+        ".kill",
+        "ROOT.cleared-20261130T150000+0000",
+        "new_engine",
+    ],
+)
 def test_r3_an_unexpected_file_reads_as_state_1_unreadable(tmp_path: Path, name: str) -> None:
     kf = _kf(tmp_path)
     (kf.root / name).touch()
@@ -188,7 +207,7 @@ def test_r3_another_engines_file_and_dot_files_are_not_strays(tmp_path: Path) ->
     gap, opt = _kf(tmp_path, "gap_hunter"), _kf(tmp_path, "options_clone")
     opt.set(KillState.FLATTEN, "engine", "owner", "OWNER_KILL", NOW)
     (gap.root / ".lock").touch()
-    (gap.root / ".ROOT.abc.tmp").touch()
+    (gap.root / f".ROOT.{'0' * 32}.tmp").touch()
     r = gap.read()
     assert r.state is None and not r.unreadable
 
@@ -199,3 +218,81 @@ def test_r3_a_stray_never_lowers_a_real_kill(tmp_path: Path) -> None:
     (kf.root / "KILL").touch()
     r = kf.read()
     assert r.state is KillState.FLATTEN and r.unreadable
+
+
+def test_n6_the_engine_list_is_validated() -> None:
+    with pytest.raises(KillError):
+        KillFiles(Path("/nonexistent"), "gap_hunter", engines=("options_clone",))
+    with pytest.raises(KillError):
+        KillFiles(Path("/nonexistent"), "gap_hunter", engines=("gap_hunter", "ROOT"))
+
+
+def test_n6_own_temp_files_and_the_lock_are_not_strays(tmp_path: Path) -> None:
+    kf = _kf(tmp_path)
+    kf.set(KillState.NO_ENTRIES, "engine", "owner", "OWNER_KILL", NOW)
+    (kf.root / f".gap_hunter.{'a' * 32}.tmp").touch()
+    assert (kf.root / ".lock").exists()
+    r = kf.read()
+    assert r.state is KillState.NO_ENTRIES and not r.unreadable
+    (kf.root / f".other.{'a' * 32}.tmp").touch()
+    assert kf.read().unreadable
+
+
+# ---- N3: the lock works for a second writer that cannot write the lock file ------------------------------------
+
+
+def test_n3_lock_is_created_0664_and_opened_read_only(tmp_path: Path) -> None:
+    import stat
+
+    kf = _kf(tmp_path)
+    kf.set(KillState.NO_ENTRIES, "root", "owner", "OWNER_KILL", NOW)
+    assert stat.S_IMODE((kf.root / ".lock").stat().st_mode) == 0o664
+    (kf.root / ".lock").chmod(0o444)  # another uid's lock that this writer cannot write
+    try:
+        kf.set(KillState.FLATTEN, "root", "api", "OWNER_KILL", NOW)
+        assert kf.read().state is KillState.FLATTEN
+        kf.clear("root", "owner", "RESUME", NOW)
+        assert kf.read().state is None
+    finally:
+        (kf.root / ".lock").chmod(0o664)
+
+
+# ---- R2: every write holds the folder lock ----------------------------------------------------------------------
+
+
+def test_r2_set_lower_and_clear_hold_the_folder_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import fcntl
+    import os
+
+    import quantdesk_core.kill as kill_mod
+
+    kf = _kf(tmp_path)
+    held: list[bool] = []
+    real_flock, real_write = fcntl.flock, kill_mod.KillFiles._write
+    state = {"locked": False}
+
+    def flock(fd: int, op: int) -> None:
+        real_flock(fd, op)
+        assert os.fstat(fd).st_ino == (kf.root / ".lock").stat().st_ino  # the folder's lock, nothing else
+        state["locked"] = op == fcntl.LOCK_EX
+
+    def write(self: KillFiles, target: Path, rec: dict[str, object]) -> None:
+        held.append(state["locked"])
+        real_write(self, target, rec)
+
+    monkeypatch.setattr(fcntl, "flock", flock)
+    monkeypatch.setattr(kill_mod.KillFiles, "_write", write)
+    kf.set(KillState.FLATTEN, "root", "owner", "OWNER_KILL", NOW)
+    kf.lower(KillState.NO_ENTRIES, "root", "owner", "FLAT_CONFIRMED", NOW)
+    assert held == [True, True]
+    real_unlink = Path.unlink
+    unlinked_locked: list[bool] = []
+
+    def unlink(self: Path, missing_ok: bool = False) -> None:
+        if self.name == "ROOT":
+            unlinked_locked.append(state["locked"])
+        real_unlink(self, missing_ok=missing_ok)
+
+    monkeypatch.setattr(Path, "unlink", unlink)
+    kf.clear("root", "owner", "RESUME", NOW)
+    assert unlinked_locked == [True]
