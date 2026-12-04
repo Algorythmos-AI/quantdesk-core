@@ -1,10 +1,12 @@
-"""What a page (ntfy, healthchecks.io) may carry, and the scrubber that enforces it (#637).
+"""What a page (Telegram, healthchecks.io) may carry, and the scrubber that enforces it (#637).
 
-The ntfy topic is public: anyone who knows its name reads every page. So a page is built from fixed words in the code
-plus values that went through a guard here (counts, closed-set words, reason codes, dates, times, R and %). `scrub`
-is the last line of defence and removes anything that looks like:
+A page leaves our hosts: Telegram keeps every message on its servers, shows it on a locked phone's screen, and gives
+it to anyone who holds the bot token. So a page is built from fixed words in the code plus values that went through a
+guard here (counts, closed-set words, reason codes, dates, times, R and %). `scrub` is the last line of defence and
+removes anything that looks like:
 
-  * a URL, an e-mail address, a host path, or a host name without a scheme (`ntfy.sh/topic`);
+  * a URL, an e-mail address, a host path, or a host name without a scheme (`hc-ping.com/key`);
+  * a Telegram bot token (`<digits>:<secret>`);
   * a dollar amount, or a decimal number that is not an R multiple or a percentage (a price);
   * a price-like number in front of an R (`450R`, three or more integer digits; the R stays);
   * a strike: a number followed by C, P, call or put (`600C`, `600 call`);
@@ -41,6 +43,7 @@ PAGE_CHARS: Final = re.compile(r"[A-Za-z0-9 .,:;()'+%/_>?*-]*")
 ALLOWED_CAPS: Final = frozenset({"ET", "UTC", "NY", "OK", "QD", "API", "SLO", "HTTP", "SIP", "OPRA", "OTO"})
 
 _URL: Final = re.compile(r"\b[a-z][a-z0-9+.-]*://\S+", re.I)
+_BOT_TOKEN: Final = re.compile(r"\b\d{3,}:[A-Za-z0-9_-]{20,}", re.ASCII)
 _EMAIL: Final = re.compile(r"\S+@\S+")
 _PATH: Final = re.compile(r"(?<![\w.])/[\w.-]+(?:/[\w.-]+)+")
 _MONEY: Final = re.compile(r"(?:US|AU|A)?\$\s?-?\d[\d,]*(?:\.\d+)?|\b\d[\d,]*(?:\.\d+)?\s?(?:USD|AUD|dollars?)\b", re.I)
@@ -241,6 +244,7 @@ def _trade_pass(t: str) -> str:
 
 def _pass(t: str) -> str:
     t = _URL.sub("(url)", t)
+    t = _BOT_TOKEN.sub("(id)", t)
     t = _EMAIL.sub("(addr)", t)
     t = _PATH.sub("(path)", t)
     t = _HOST.sub("(host)", t)

@@ -1,24 +1,27 @@
-# Ported from trading-lab-research@96b66c09 src/wt/ops/alerts.py; changes: topic from a secret file only, httpx without redirects, stricter scrubber (no symbols, prices, accounts), NY dates, no silent pager.
-"""Pages to the owner's phone through ntfy.
+# Ported from trading-lab-research@96b66c09 src/wt/ops/alerts.py; changes: Telegram not ntfy (owner 2026-12-05), secrets from files only, httpx without redirects, stricter scrubber (no symbols, prices, accounts), NY dates, no silent pager.
+"""Pages to the owner's phone through a Telegram bot (`quantdesk_core.telegram`; ntfy was removed on 2026-12-05).
 
   * Every title and message goes through `sanitise.render` before it is sent, spooled or recorded (#637).
   * Alerts fire on state transitions: `fire(key)` sends only when `key` was not already firing; `resolve(key)` sends
     a recovery only when it was; `once_per_day` is keyed by the New York date.
-  * Delivery never raises for priority 1-4. When ntfy cannot be reached the page goes to a spool that the next call
+  * Delivery never raises for priority 1-4. When Telegram cannot be reached the page goes to a spool that the next call
     flushes, oldest first. A priority-5 page that can be neither delivered nor spooled raises `PageLostError`, so the
     caller fails closed (review R11). A key is latched as firing only after its page was delivered or spooled, so a
     lost page is retried by the next `fire`.
-  * ntfy gets the topic inside a JSON body POSTed to the server's root, never in the URL, and every client is built
-    by `config.http_client` (no environment, no redirects, quiet httpx logs), so no key reaches a log (reviews R6, R7). Priority 1-3 pages older than a day are dropped; priority 4-5 pages are kept for a week. At most 200.
-  * `Pager` puts pages on a bounded queue drained by one thread, so a slow ntfy can never delay an exit.
-  * The topic is a secret file (`qd_ntfy_topic`); nothing is read from the environment by this library.
+  * The bot token is only ever swapped into the request path by the transport, at the wire (`telegram.py`); the chat
+    id goes in the JSON body. Every client is built by `config.http_client` (no environment, no redirects, quiet
+    httpx logs), so no key reaches a log (reviews R6, R7). Each send waits at most 5 seconds. Priority 1-3 pages
+    older than a day are dropped from the spool; priority 4-5 pages are kept for a week. At most 200.
+  * `Pager` puts pages on a bounded queue drained by one thread, so a slow Telegram can never delay an exit.
+  * The bot token and chat id are secret files (`qd_telegram_bot_token`, `qd_telegram_chat_id`); nothing is read
+    from the environment by this library.
   * Relay mode, for services with no egress (the engines): when the caller passes `relay_url` (the value of the
     `QD_ALERT_RELAY_URL` setting, read with `relay_url_from`), pages are POSTed as JSON
     `{key, priority, title, message, at}` to that internal URL (quantdesk-api's `/internal/alerts`, which forwards to
-    ntfy) instead of to ntfy. The POST is signed exactly like a snapshot (`quantdesk_core.publish`: `x-qd-timestamp`,
+    Telegram) instead of to Telegram. The POST is signed exactly like a snapshot (`quantdesk_core.publish`: `x-qd-timestamp`,
     `x-qd-key-id`, `x-qd-signature`, key `qd_publish_key`), and every re-send of a page is signed at a later second
-    than the one before, so the api never sees a replay. The body is sanitised first, exactly as for ntfy;
-    transitions and the spool behave the same. Unset means direct ntfy.
+    than the one before, so the api never sees a replay. The body is sanitised first, exactly as for Telegram;
+    transitions and the spool behave the same. Unset means direct Telegram.
 
 Priorities: 5 trading-critical (unprotected position, latch, journal failure) · 4 job failed · 3 refusal · 2 summary.
 """
@@ -44,8 +47,8 @@ from pydantic import SecretStr
 from quantdesk_core.clock import ET
 from quantdesk_core.config import (
     SECRETS_DIR,
-    FileSecrets,
     http_client,
+    http_transport,
     https_origin,
     internal_label,
     quiet_http_logs,
@@ -53,8 +56,16 @@ from quantdesk_core.config import (
 from quantdesk_core.errors import FailClosedError
 from quantdesk_core.publish import PublishSecrets, signed_headers
 from quantdesk_core.sanitise import render, scrub
+from quantdesk_core.telegram import (
+    DEFAULT_BASE,
+    TelegramSecrets,
+    TelegramTarget,
+    accepted,
+    body_of,
+    send_url,
+    token_transport,
+)
 
-DEFAULT_SERVER: Final = "https://ntfy.sh"
 SPOOL_MAX_AGE: Final = dt.timedelta(days=1)
 SPOOL_MAX_AGE_URGENT: Final = dt.timedelta(days=7)
 SPOOL_MAX_FILES: Final = 200
@@ -64,10 +75,6 @@ RELAY_SETTING: Final = "QD_ALERT_RELAY_URL"
 REPAGE_S: Final = 1800  # a key that keeps firing pages again every 30 minutes (review R11)
 KEEP_BUCKETS: Final = 96  # latches older than two days are pruned
 KEY_MAX: Final = 80
-
-
-class AlertSecrets(FileSecrets):
-    qd_ntfy_topic: SecretStr
 
 
 class PageLostError(FailClosedError):
@@ -99,7 +106,7 @@ def internal_relay_url(url: str) -> str:
 
 def relay_url_from(settings: Mapping[str, str]) -> str | None:
     """The relay URL from `settings[QD_ALERT_RELAY_URL]` (the caller passes the mapping), None when unset or blank.
-    A value that is set but not an internal relay URL raises ValueError rather than falling back to ntfy."""
+    A value that is set but not an internal relay URL raises ValueError rather than falling back to Telegram."""
     raw = settings.get(RELAY_SETTING)
     if raw is None or not raw.strip():
         return None
@@ -139,14 +146,15 @@ def _write_state(root: Path, state: dict[str, Any]) -> None:
 
 
 class Alerts:
-    """ntfy delivery with a spool and transition state under `root`."""
+    """Telegram delivery with a spool and transition state under `root`."""
 
     def __init__(
         self,
         root: Path,
-        topic: SecretStr | None,
-        server: str = DEFAULT_SERVER,
+        telegram: TelegramTarget | None,
+        base: str = DEFAULT_BASE,
         *,
+        transport: httpx.BaseTransport | None = None,
         client: httpx.Client | None = None,
         relay_url: str | None = None,
         relay_key_id: str | None = None,
@@ -154,28 +162,46 @@ class Alerts:
         clock: Callable[[], float] = time.time,
         proxy: str | None = None,
     ) -> None:
-        """Direct ntfy (`topic` set, `relay_url` None) or relay mode (`relay_url`, `relay_key_id` and `relay_key`
-        set; `topic` may be None)."""
+        """Direct Telegram (`telegram` set, `relay_url` None) or relay mode (`relay_url`, `relay_key_id` and
+        `relay_key` set; `telegram` must be None).
+
+        Direct mode builds its own client around the token transport; `transport` replaces the network transport
+        under it (tests pass a mock). `client` is for relay mode only: an injected client would bypass the token
+        transport, so direct mode refuses one."""
         self.root = root
         self.relay_url = internal_relay_url(relay_url) if relay_url is not None else None
-        if self.relay_url is None and topic is None:
-            raise ValueError("a topic is needed when no relay is set")
+        if self.relay_url is None and telegram is None:
+            raise ValueError("a Telegram bot token and chat id are needed when no relay is set")
         if self.relay_url is not None:
+            if telegram is not None:
+                raise ValueError("relay mode holds no Telegram token")
             if relay_key_id is None or relay_key is None:
                 raise ValueError("a relay needs the publish key id and key: its POSTs are signed")
             signed_headers(b"", relay_key_id, relay_key, 1_000_000_000)  # checks the key id now, not at the first page
+        elif client is not None:
+            raise ValueError("direct mode builds its own client around the token transport; pass transport")
         self._relay_key_id, self._relay_key = relay_key_id, relay_key
         self._clock = clock
-        self._topic = topic
-        self.server = https_origin(server)
+        self._telegram = telegram
+        self.server = https_origin(base)
         quiet_http_logs()  # also for an injected client
-        self._client = client or http_client(SEND_TIMEOUT_S, proxy)
+        if telegram is not None:
+            inner = transport or http_transport(proxy)
+            self._client = http_client(SEND_TIMEOUT_S, transport=token_transport(inner, telegram))
+        else:
+            self._client = client or http_client(SEND_TIMEOUT_S, proxy, transport=transport)
+
+    def __repr__(self) -> str:
+        mode = "relay" if self.relay_url is not None else "telegram"
+        return f"Alerts(root={str(self.root)!r}, mode={mode!r})"
 
     @classmethod
     def from_secrets(
-        cls, root: Path, secrets_dir: Path = SECRETS_DIR, server: str = DEFAULT_SERVER, proxy: str | None = None
+        cls, root: Path, secrets_dir: Path = SECRETS_DIR, base: str = DEFAULT_BASE, proxy: str | None = None
     ) -> Alerts:
-        return cls(root, AlertSecrets.load(secrets_dir).qd_ntfy_topic, server, proxy=proxy)
+        """Direct Telegram with `<secrets_dir>/qd_telegram_bot_token` and `<secrets_dir>/qd_telegram_chat_id`.
+        ConfigError when either is missing, empty or the wrong shape."""
+        return cls(root, TelegramTarget.from_secrets(TelegramSecrets.load(secrets_dir)), base, proxy=proxy)
 
     @classmethod
     def for_relay(
@@ -188,7 +214,7 @@ class Alerts:
         client: httpx.Client | None = None,
         clock: Callable[[], float] = time.time,
     ) -> Alerts:
-        """Relay mode: no ntfy topic on this host; POSTs are signed with the publish key."""
+        """Relay mode: no Telegram token on this host; POSTs are signed with the publish key."""
         return cls(root, None, client=client, relay_url=relay_url, relay_key_id=key_id, relay_key=key, clock=clock)
 
     @classmethod
@@ -199,19 +225,14 @@ class Alerts:
     def _post(self, msg: dict[str, Any]) -> bool:
         if self.relay_url is not None:
             return self._post_relay(msg)
-        if self._topic is None:
+        if self._telegram is None:
             return False
-        body = {
-            "topic": self._topic.get_secret_value(),
-            "title": msg["title"],
-            "message": msg["message"],
-            "priority": msg["priority"],
-        }
         try:
-            r = self._client.post(f"{self.server}/", json=body)
+            body = body_of(self._telegram, msg["title"], msg["message"], int(msg["priority"]))
+            r = self._client.post(send_url(self.server), content=body, headers={"content-type": "application/json"})
         except Exception:  # noqa: BLE001 — delivery never raises; the page is spooled
             return False
-        return 200 <= r.status_code < 300
+        return accepted(r)
 
     def _post_relay(self, msg: dict[str, Any]) -> bool:
         """Sign and POST one page. `msg["signed_ts"]` records the second it was last signed at; a re-send is signed at

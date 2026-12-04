@@ -13,7 +13,7 @@ cannot drift between services.
 | `quantdesk_core.clock` | `ny_now`, an injected broker calendar with coverage and half days (no weekday fallback, M4), expiry days (H8), `SkewMonitor`, strict macro rows (#725). |
 | `quantdesk_core.config` | `Environment` (only `live`), `base_url_for` (the one place for hosts, M1), secrets from `/run/secrets` files only. |
 | `quantdesk_core.kill` | `KillState` 1/2/3, `KillFiles` with a root file for every engine (#709); unreadable is on; clearing needs a reason code. |
-| `quantdesk_core.alerts`, `hc`, `sanitise` | ntfy pages and healthchecks.io pings; pages never carry a symbol, price or account number (#637). |
+| `quantdesk_core.alerts`, `telegram`, `hc`, `sanitise` | Telegram pages (secret files `qd_telegram_bot_token`, `qd_telegram_chat_id`) and healthchecks.io pings; pages never carry a symbol, price or account number (#637). |
 | `quantdesk_core.publish` | HMAC-SHA256 signed POSTs to quantdesk-api, and `verify` for the receiver. |
 
 ## Run
