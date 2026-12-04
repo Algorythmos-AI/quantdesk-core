@@ -8,9 +8,13 @@
     flushes, oldest first. A priority-5 page that can be neither delivered nor spooled raises `PageLostError`, so the
     caller fails closed (review R11). A key is latched as firing only after its page was delivered or spooled, so a
     lost page is retried by the next `fire`.
+  * Telegram's permanent refusals (400 wrong chat id, 401/404 revoked or wrong token, 403 bot blocked or never
+    started) are not spooled: no retry can deliver them. Such a page is lost, so a priority-5 page raises
+    `PageLostError` and the caller fails closed instead of trading with a dead pager (core#2 review).
   * The bot token is only ever swapped into the request path by the transport, at the wire (`telegram.py`); the chat
     id goes in the JSON body. Every client is built by `config.http_client` (no environment, no redirects, quiet
-    httpx logs), so no key reaches a log (reviews R6, R7). Each send waits at most 5 seconds. Priority 1-3 pages
+    httpx logs), so no key reaches a log (reviews R6, R7). Each phase of a send (connect, write, read) waits at most
+    5 seconds. Priority 1-3 pages
     older than a day are dropped from the spool; priority 4-5 pages are kept for a week. At most 200.
   * `Pager` puts pages on a bounded queue drained by one thread, so a slow Telegram can never delay an exit.
   * The bot token and chat id are secret files (`qd_telegram_bot_token`, `qd_telegram_chat_id`); nothing is read
@@ -62,6 +66,7 @@ from quantdesk_core.telegram import (
     TelegramTarget,
     accepted,
     body_of,
+    refused,
     send_url,
     token_transport,
 )
@@ -222,17 +227,21 @@ class Alerts:
         """Relay mode with the key read from `<secrets_dir>/qd_publish_key`."""
         return cls.for_relay(root, relay_url, key_id, PublishSecrets.load(secrets_dir).qd_publish_key)
 
-    def _post(self, msg: dict[str, Any]) -> bool:
+    def _post(self, msg: dict[str, Any]) -> str:
+        """ "sent", "retry" (worth spooling) or "refused" (Telegram will never take it: wrong token or chat id, bot
+        blocked)."""
         if self.relay_url is not None:
-            return self._post_relay(msg)
+            return "sent" if self._post_relay(msg) else "retry"
         if self._telegram is None:
-            return False
+            return "retry"
         try:
             body = body_of(self._telegram, msg["title"], msg["message"], int(msg["priority"]))
             r = self._client.post(send_url(self.server), content=body, headers={"content-type": "application/json"})
-            return accepted(r)
+            if accepted(r):
+                return "sent"
+            return "refused" if refused(r) else "retry"
         except Exception:  # noqa: BLE001 — delivery never raises; the page is spooled
-            return False
+            return "retry"
 
     def _post_relay(self, msg: dict[str, Any]) -> bool:
         """Sign and POST one page. `msg["signed_ts"]` records the second it was last signed at; a re-send is signed at
@@ -273,8 +282,13 @@ class Alerts:
         }
         with contextlib.suppress(Exception):  # a broken spool must not stop a new page
             self.flush()
-        if self._post(msg):
+        outcome = self._post(msg)
+        if outcome == "sent":
             return "sent"
+        if outcome == "refused":  # spooling cannot help: lost, and a priority-5 page fails closed
+            if msg["priority"] >= 5:
+                raise PageLostError()
+            return "lost"
         try:
             spool = self.root / "spool"
             spool.mkdir(parents=True, exist_ok=True)
@@ -310,7 +324,7 @@ class Alerts:
             if age > LATE_AFTER:
                 late = f"(delayed: raised {raised.astimezone(ET):%Y-%m-%d %H:%M} ET) {msg['message']}"
                 msg = {**msg, "message": render("", late)[1]}
-            if not self._post(msg):
+            if self._post(msg) != "sent":
                 with contextlib.suppress(OSError):  # keep the last signed second for the next try
                     if "signed_ts" in msg:
                         f.write_text(json.dumps({**stored, "signed_ts": msg["signed_ts"]}), encoding="utf-8")

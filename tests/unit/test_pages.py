@@ -154,8 +154,8 @@ def test_telegram_low_priority_is_silent_and_labelled(tmp_path: Path) -> None:
         httpx.Response(200, json={"ok": False, "description": "Forbidden"}),
         httpx.Response(200, text="not json"),
         httpx.Response(200, json=["ok"]),
-        httpx.Response(403, json={"ok": False}),
         httpx.Response(429, json={"ok": False, "parameters": {"retry_after": 3}}),
+        httpx.Response(502, text="bad gateway"),
     ],
 )
 def test_telegram_counts_only_ok_true_as_delivered(tmp_path: Path, answer: httpx.Response) -> None:
@@ -255,12 +255,15 @@ def test_alerts_fire_once_and_resolve_once(tmp_path: Path) -> None:
 
 
 def test_alerts_never_follow_a_redirect_and_never_raise(tmp_path: Path) -> None:
-    a = Alerts(
-        tmp_path,
-        TARGET,
-        transport=httpx.MockTransport(lambda r: httpx.Response(302, headers={"location": "https://x"})),
-    )
+    calls: list[str] = []
+
+    def moved(req: httpx.Request) -> httpx.Response:
+        calls.append(str(req.url))
+        return httpx.Response(302, headers={"location": f"https://api.telegram.org/bot{TOKEN_PLACEHOLDER}/sendMessage"})
+
+    a = Alerts(tmp_path, TARGET, transport=httpx.MockTransport(moved))
     assert a.notify("t", "m") is False
+    assert len(calls) == 1  # the redirect, even to a path the token transport would take, is not followed
 
     def boom(req: httpx.Request) -> httpx.Response:
         raise RuntimeError("anything")
@@ -825,3 +828,30 @@ def test_core2_n2_transport_error_has_no_context_holding_the_token(tmp_path: Pat
         for v in tb.tb_frame.f_locals.values():
             assert not (isinstance(v, httpx.Request) and TG_TOKEN in str(v.url))
         tb = tb.tb_next
+
+
+@pytest.mark.parametrize("status", [400, 401, 403, 404])
+def test_core2_r1_a_permanent_refusal_is_lost_not_spooled(tmp_path: Path, status: int) -> None:
+    """A revoked token, a blocked bot or a wrong chat id never delivers: spooling would latch the key and hide a dead
+    pager for a week. Priority 1-4: lost and not latched. Priority 5: PageLostError, so the caller fails closed."""
+    from quantdesk_core.alerts import PageLostError
+
+    no = httpx.MockTransport(lambda r: httpx.Response(status, json={"ok": False, "description": "x"}))
+    a = Alerts(tmp_path, TARGET, transport=no)
+    assert a.notify("t", "m", priority=4) is False
+    assert not (tmp_path / "spool").exists() or not list((tmp_path / "spool").glob("*.json"))
+    assert a.fire("k", "t", "m", priority=4) is False
+    assert a.fire("k", "t", "m", priority=4) is False  # not latched: tried again
+    with pytest.raises(PageLostError):
+        a.notify("t", "m", priority=5)
+    p = Pager(Alerts(tmp_path / "p", TARGET, transport=no))
+    p.fire("unprotected", "stop missing", "m", priority=5)
+    with pytest.raises(PageLostError):
+        p.close(5)
+    assert p.lost == 1
+
+
+def test_core2_r1_token_shape_needs_the_digits_the_scrubber_strips() -> None:
+    with pytest.raises(ConfigError):
+        TelegramTarget.of(SecretStr("12:fake-token-for-tests-only_x"), "1")
+    assert "fake-token" not in scrub("12345:fake-token-for-tests-only_x")

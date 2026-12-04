@@ -32,7 +32,7 @@ TOKEN_PLACEHOLDER: Final = "__qd_telegram_token__"  # noqa: S105 — a placehold
 SEND_PATH: Final = f"/bot{TOKEN_PLACEHOLDER}/sendMessage"
 TEXT_MAX: Final = 4096  # the Bot API's limit for one message
 # Bot API token: "<bot id>:<secret>"; chat id: an integer (negative for a group). Loose shape checks only.
-TOKEN_RE: Final = re.compile(r"[0-9]{1,20}:[A-Za-z0-9_-]{20,128}")
+TOKEN_RE: Final = re.compile(r"[0-9]{3,20}:[A-Za-z0-9_-]{20,128}")  # 3+ digits: what the scrubber strips
 CHAT_ID_RE: Final = re.compile(r"-?[0-9]{1,20}")
 LABELS: Final = {5: "URGENT", 4: "ALERT", 3: "NOTICE", 2: "INFO", 1: "INFO"}
 SILENT_AT_OR_BELOW: Final = 2
@@ -118,6 +118,15 @@ def body_of(target: TelegramTarget, title: str, message: str, priority: int) -> 
         "link_preview_options": {"is_disabled": True},
     }
     return json.dumps(payload, separators=(",", ":")).encode("utf-8")
+
+
+REFUSED_STATUS: Final = frozenset({400, 401, 403, 404})
+
+
+def refused(r: httpx.Response) -> bool:
+    """A permanent refusal: 400 (wrong chat id), 401 or 404 (revoked or wrong token), 403 (the owner blocked the bot
+    or never pressed Start). A 429 or a 5xx is not: those are retried from the spool."""
+    return r.status_code in REFUSED_STATUS
 
 
 def accepted(r: httpx.Response) -> bool:
