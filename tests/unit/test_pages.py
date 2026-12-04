@@ -6,6 +6,7 @@ import threading
 from collections.abc import Callable
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -19,6 +20,7 @@ from quantdesk_core.config import ConfigError
 from quantdesk_core.hc import HealthChecks
 from quantdesk_core.publish import KEY_HEADER, SIG_HEADER, TS_HEADER, verify
 from quantdesk_core.sanitise import PAGE_CHARS, code, count, exc_name, pct, r_multiple, render, scrub
+from quantdesk_core.telegram import TOKEN_PLACEHOLDER, TelegramTarget, send_url
 from tests.unit.helpers import FAKE_LIVE_ACCOUNT, FAKE_PAPER_ACCOUNT
 
 HOSTILE = [
@@ -96,7 +98,11 @@ def test_guards_never_let_a_large_number_or_text_through() -> None:
     assert render("t" * 500, "m")[0] == "t" * sanitise.TITLE_MAX
 
 
-# ---- ntfy --------------------------------------------------------------------------------------------------------
+# ---- Telegram ----------------------------------------------------------------------------------------------------
+
+TG_TOKEN = "4242:fake-token-for-tests-only_x"  # test value, the shape of a Bot API token
+TG_CHAT = "-1007"
+TARGET = TelegramTarget.of(SecretStr(TG_TOKEN), TG_CHAT)
 
 
 def _client(handler: Callable[[httpx.Request], httpx.Response]) -> httpx.Client:
@@ -108,15 +114,100 @@ def test_alerts_send_only_scrubbed_text(tmp_path: Path) -> None:
 
     def ok(req: httpx.Request) -> httpx.Response:
         seen.append(req)
-        return httpx.Response(200)
+        return httpx.Response(200, json={"ok": True})
 
-    a = Alerts(tmp_path, SecretStr("topic-x"), client=_client(ok))
+    a = Alerts(tmp_path, TARGET, transport=httpx.MockTransport(ok))
     assert a.notify("ABCD stop missing", f"account {FAKE_LIVE_ACCOUNT} at 191.23", priority=5)
     sent = json.loads(seen[0].content)
     raw = seen[0].content.decode()
     assert "ABCD" not in raw and FAKE_LIVE_ACCOUNT not in raw and "191.23" not in raw
-    assert sent["topic"] == "topic-x" and sent["priority"] == 5
-    assert seen[0].url.path == "/" and "topic-x" not in str(seen[0].url)  # the topic is never in the URL (R6)
+    assert sent["chat_id"] == -1007 and set(sent) == {"chat_id", "text", "disable_notification", "link_preview_options"}
+    assert sent["text"].startswith("QuantDesk URGENT: (sym) stop missing\n") and sent["disable_notification"] is False
+    assert "parse_mode" not in sent  # plain text: nothing in a page is read as markup
+    assert seen[0].url.host == "api.telegram.org" and seen[0].url.path == f"/bot{TG_TOKEN}/sendMessage"
+    assert TG_TOKEN not in raw  # the token is only in the path, the chat id only in the body
+
+
+def test_telegram_low_priority_is_silent_and_labelled(tmp_path: Path) -> None:
+    seen: list[dict[str, object]] = []
+
+    def ok(req: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(req.content))
+        return httpx.Response(200, json={"ok": True})
+
+    a = Alerts(tmp_path, TARGET, transport=httpx.MockTransport(ok))
+    for prio in (1, 2, 3, 4, 5):
+        assert a.notify("t", "m", priority=prio)
+    assert [d["disable_notification"] for d in seen] == [True, True, False, False, False]
+    assert [str(d["text"]).split(":")[0] for d in seen] == [
+        "QuantDesk INFO",
+        "QuantDesk INFO",
+        "QuantDesk NOTICE",
+        "QuantDesk ALERT",
+        "QuantDesk URGENT",
+    ]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        httpx.Response(200, json={"ok": False, "description": "Forbidden"}),
+        httpx.Response(200, text="not json"),
+        httpx.Response(200, json=["ok"]),
+        httpx.Response(429, json={"ok": False, "parameters": {"retry_after": 3}}),
+        httpx.Response(502, text="bad gateway"),
+    ],
+)
+def test_telegram_counts_only_ok_true_as_delivered(tmp_path: Path, answer: httpx.Response) -> None:
+    a = Alerts(tmp_path, TARGET, transport=httpx.MockTransport(lambda r: answer))
+    assert a.notify("t", "m") is False
+    assert len(list((tmp_path / "spool").glob("*.json"))) == 1  # spooled for the next call
+
+
+@pytest.mark.parametrize(
+    ("token", "chat"),
+    [
+        ("no-colon-token-aaaaaaaaaaaaaaaaaaaaa", "1"),
+        ("4242:short", "1"),
+        ("4242:has space aaaaaaaaaaaaaaaaaaaaaa", "1"),
+        (TG_TOKEN, "@channelname"),
+        (TG_TOKEN, "12a"),
+        (TG_TOKEN, "0"),
+        (TG_TOKEN, ""),
+    ],
+)
+def test_telegram_secrets_of_the_wrong_shape_are_refused_without_their_value(token: str, chat: str) -> None:
+    with pytest.raises(ConfigError) as e:
+        TelegramTarget.of(SecretStr(token), chat)
+    msg = str(e.value)
+    assert "TELEGRAM_SECRET_BAD" in msg and token not in msg
+    assert msg.endswith(("qd_telegram_bot_token", "qd_telegram_chat_id"))  # names the file, never the value
+
+
+def test_telegram_transport_error_does_not_carry_the_token(tmp_path: Path) -> None:
+    def down(req: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError(f"down {req.url}", request=req)
+
+    a = Alerts(tmp_path, TARGET, transport=httpx.MockTransport(down))
+    with pytest.raises(httpx.TransportError) as e:
+        a._client.post(send_url(a.server), content=b"{}")
+    assert TG_TOKEN not in repr(e.value) and TG_TOKEN not in str(e.value)
+    assert e.value.__cause__ is None and e.value.__context__ is None
+    assert a.notify("t", "m") is False  # and delivery itself never raises
+
+
+def test_telegram_transport_refuses_a_request_without_the_placeholder(tmp_path: Path) -> None:
+    a = Alerts(tmp_path, TARGET, transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"ok": True})))
+    with pytest.raises(httpx.UnsupportedProtocol):
+        a._client.post("https://api.telegram.org/botX/sendMessage", content=b"{}")
+    assert send_url(a.server).path == f"/bot{TOKEN_PLACEHOLDER}/sendMessage"
+
+
+def test_direct_mode_refuses_an_injected_client(tmp_path: Path) -> None:
+    with pytest.raises(ValueError):
+        Alerts(tmp_path, TARGET, client=_client(lambda r: httpx.Response(200)))
+    with pytest.raises(ValueError):
+        Alerts(tmp_path, TARGET, relay_url=RELAY, relay_key_id=KEY_ID, relay_key=PUB_KEY)
 
 
 def test_alerts_spool_when_offline_and_flush_in_order(tmp_path: Path) -> None:
@@ -126,10 +217,10 @@ def test_alerts_spool_when_offline_and_flush_in_order(tmp_path: Path) -> None:
     def handler(req: httpx.Request) -> httpx.Response:
         if not up["v"]:
             raise httpx.ConnectError("down")
-        sent.append(json.loads(req.content)["message"])
-        return httpx.Response(200)
+        sent.append(json.loads(req.content)["text"].split("\n", 1)[1])
+        return httpx.Response(200, json={"ok": True})
 
-    a = Alerts(tmp_path, SecretStr("t"), client=_client(handler))
+    a = Alerts(tmp_path, TARGET, transport=httpx.MockTransport(handler))
     assert not a.notify("one", "first")
     assert not a.notify("two", "second")
     up["v"] = True
@@ -144,7 +235,7 @@ def test_alerts_drop_stale_low_priority_pages(tmp_path: Path) -> None:
     (spool / "0001-a.json").write_text(json.dumps({"id": "a", "at": old, "title": "t", "message": "m", "priority": 2}))
     (spool / "0002-b.json").write_text(json.dumps({"id": "b", "at": old, "title": "t", "message": "m", "priority": 5}))
     (spool / "0003-c.json").write_text("{not json")
-    a = Alerts(tmp_path, SecretStr("t"), client=_client(lambda r: httpx.Response(200)))
+    a = Alerts(tmp_path, TARGET, transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"ok": True})))
     assert a.flush() == 1
 
 
@@ -153,9 +244,9 @@ def test_alerts_fire_once_and_resolve_once(tmp_path: Path) -> None:
 
     def ok(req: httpx.Request) -> httpx.Response:
         n["v"] += 1
-        return httpx.Response(200)
+        return httpx.Response(200, json={"ok": True})
 
-    a = Alerts(tmp_path, SecretStr("t"), client=_client(ok))
+    a = Alerts(tmp_path, TARGET, transport=httpx.MockTransport(ok))
     assert a.fire("k", "t", "m") and not a.fire("k", "t", "m")
     assert a.resolve("k", "t", "m") and not a.resolve("k", "t", "m")
     assert a.once_per_day("d", "t", "m", day=dt.date(2026, 12, 1))
@@ -164,29 +255,42 @@ def test_alerts_fire_once_and_resolve_once(tmp_path: Path) -> None:
 
 
 def test_alerts_never_follow_a_redirect_and_never_raise(tmp_path: Path) -> None:
-    a = Alerts(
-        tmp_path, SecretStr("t"), client=_client(lambda r: httpx.Response(302, headers={"location": "https://x"}))
-    )
+    calls: list[str] = []
+
+    def moved(req: httpx.Request) -> httpx.Response:
+        calls.append(str(req.url))
+        return httpx.Response(302, headers={"location": f"https://api.telegram.org/bot{TOKEN_PLACEHOLDER}/sendMessage"})
+
+    a = Alerts(tmp_path, TARGET, transport=httpx.MockTransport(moved))
     assert a.notify("t", "m") is False
+    assert len(calls) == 1  # the redirect, even to a path the token transport would take, is not followed
 
     def boom(req: httpx.Request) -> httpx.Response:
         raise RuntimeError("anything")
 
-    assert Alerts(tmp_path, SecretStr("t"), client=_client(boom)).notify("t", "m") is False
+    assert Alerts(tmp_path, TARGET, transport=httpx.MockTransport(boom)).notify("t", "m") is False
 
 
-@pytest.mark.parametrize("server", ["http://ntfy.sh", "https://u:p@ntfy.sh", "https://ntfy.sh/?x=1", "ftp://x"])
-def test_alerts_refuse_a_server_that_is_not_plain_https(tmp_path: Path, server: str) -> None:
+@pytest.mark.parametrize(
+    "base",
+    ["http://api.telegram.org", "https://u:p@api.telegram.org", "https://api.telegram.org/?x=1", "ftp://x"],
+)
+def test_alerts_refuse_a_base_that_is_not_plain_https(tmp_path: Path, base: str) -> None:
     with pytest.raises(ValueError):
-        Alerts(tmp_path, SecretStr("t"), server=server)
+        Alerts(tmp_path, TARGET, base=base)
 
 
-def test_alerts_topic_comes_from_a_secret_file(tmp_path: Path) -> None:
+def test_alerts_token_and_chat_come_from_secret_files(tmp_path: Path) -> None:
+    (tmp_path / "qd_ntfy_topic").write_text("old-topic\n")  # a stale ntfy file is not a source any more
     with pytest.raises(ConfigError):
         Alerts.from_secrets(tmp_path / "state", secrets_dir=tmp_path)
-    (tmp_path / "qd_ntfy_topic").write_text("topic-from-file\n")
+    (tmp_path / "qd_telegram_bot_token").write_text(TG_TOKEN + "\n")
+    with pytest.raises(ConfigError):  # the chat id is needed too
+        Alerts.from_secrets(tmp_path / "state", secrets_dir=tmp_path)
+    (tmp_path / "qd_telegram_chat_id").write_text("123456789\n")
     a = Alerts.from_secrets(tmp_path / "state", secrets_dir=tmp_path)
-    assert "topic-from-file" not in repr(a.__dict__)
+    for shown in (repr(a), repr(a.__dict__), repr(a._telegram), repr(a._client._transport)):
+        assert TG_TOKEN not in shown and "123456789" not in shown
 
 
 def test_pager_never_blocks_and_counts_drops(tmp_path: Path) -> None:
@@ -194,9 +298,9 @@ def test_pager_never_blocks_and_counts_drops(tmp_path: Path) -> None:
 
     def slow(req: httpx.Request) -> httpx.Response:
         gate.wait(5)
-        return httpx.Response(200)
+        return httpx.Response(200, json={"ok": True})
 
-    p = Pager(Alerts(tmp_path, SecretStr("t"), client=_client(slow)), maxsize=1)
+    p = Pager(Alerts(tmp_path, TARGET, transport=httpx.MockTransport(slow)), maxsize=1)
     for i in range(5):
         p.fire(f"k{i}", "t", "m")
     assert p.dropped >= 3
@@ -212,7 +316,7 @@ def test_hc_ping_urls_and_scrubbed_bodies() -> None:
 
     def ok(req: httpx.Request) -> httpx.Response:
         seen.append(req)
-        return httpx.Response(200)
+        return httpx.Response(200, json={"ok": True})
 
     hc = HealthChecks(SecretStr("pk"), "gw-1", transport=httpx.MockTransport(ok))
     assert hc.ping("qd-gateway", "fail", f"ABCD at 191.23 {FAKE_LIVE_ACCOUNT}")
@@ -263,7 +367,7 @@ def test_relay_used_when_set(tmp_path: Path) -> None:
     assert url == RELAY
     a = Alerts(
         tmp_path,
-        SecretStr("topic-x"),
+        None,
         client=_client(ok),
         relay_url=url,
         relay_key_id=KEY_ID,
@@ -275,8 +379,8 @@ def test_relay_used_when_set(tmp_path: Path) -> None:
     body = json.loads(seen[0].content)
     assert set(body) == {"key", "priority", "title", "message", "at"}
     assert body["key"] == "gateway:latch" and body["priority"] == 5
-    assert "topic-x" not in seen[0].content.decode()
-    assert not a.fire("gateway:latch", "latch on", "entries off")  # once per key, as for ntfy
+    assert "chat_id" not in seen[0].content.decode()
+    assert not a.fire("gateway:latch", "latch on", "entries off")  # once per key, as for Telegram
     assert len(seen) == 1
 
 
@@ -319,18 +423,18 @@ def test_relay_spool_flush_re_signs_at_a_later_second(tmp_path: Path) -> None:
     assert json.loads(seen[-1].content)["key"] == "k1" and json.loads(seen[-1].content)["message"] == "first"
 
 
-def test_ntfy_used_when_relay_unset(tmp_path: Path) -> None:
+def test_telegram_used_when_relay_unset(tmp_path: Path) -> None:
     seen: list[httpx.Request] = []
 
     def ok(req: httpx.Request) -> httpx.Response:
         seen.append(req)
-        return httpx.Response(200)
+        return httpx.Response(200, json={"ok": True})
 
     for settings in ({}, {"QD_ALERT_RELAY_URL": ""}, {"QD_ALERT_RELAY_URL": "  "}):
         assert relay_url_from(settings) is None
-    a = Alerts(tmp_path, SecretStr("topic-x"), client=_client(ok), relay_url=relay_url_from({}))
+    a = Alerts(tmp_path, TARGET, transport=httpx.MockTransport(ok), relay_url=relay_url_from({}))
     assert a.notify("t", "m")
-    assert seen[0].url.host == "ntfy.sh" and json.loads(seen[0].content)["topic"] == "topic-x"
+    assert seen[0].url.host == "api.telegram.org" and json.loads(seen[0].content)["chat_id"] == -1007
     assert TS_HEADER not in seen[0].headers
 
 
@@ -339,7 +443,7 @@ def test_relay_body_is_sanitised_first(tmp_path: Path) -> None:
 
     def ok(req: httpx.Request) -> httpx.Response:
         seen.append(req)
-        return httpx.Response(200)
+        return httpx.Response(200, json={"ok": True})
 
     a = _relay(tmp_path, ok)
     assert a.notify("ABCD stop missing", f"account {FAKE_LIVE_ACCOUNT} at 191.23", priority=5, key="stop:ABCD")
@@ -357,7 +461,7 @@ def test_failed_relay_spools_and_flushes_to_the_relay(tmp_path: Path) -> None:
         if not up["v"]:
             raise httpx.ConnectError("api down")
         sent.append(json.loads(req.content))
-        return httpx.Response(200)
+        return httpx.Response(200, json={"ok": True})
 
     a = _relay(tmp_path, handler)
     assert not a.notify("one", "first", key="k1")
@@ -394,7 +498,7 @@ def test_relay_must_be_an_internal_url(tmp_path: Path, url: str) -> None:
         Alerts.for_relay(tmp_path, url, KEY_ID, PUB_KEY)
 
 
-def test_no_topic_and_no_relay_is_refused_and_a_relay_needs_its_key(tmp_path: Path) -> None:
+def test_no_telegram_and_no_relay_is_refused_and_a_relay_needs_its_key(tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         Alerts(tmp_path, None)
     with pytest.raises(ValueError):
@@ -406,29 +510,33 @@ def test_no_topic_and_no_relay_is_refused_and_a_relay_needs_its_key(tmp_path: Pa
 # ---- review fixes: logs, clients, latching, relay hosts, scrubber ----------------------------------------------
 
 
-def test_r6_no_key_or_topic_in_any_log_line(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+def test_r6_no_key_or_token_in_any_log_line(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     import logging
 
     seen: list[httpx.Request] = []
 
     def ok(req: httpx.Request) -> httpx.Response:
         seen.append(req)
-        return httpx.Response(200)
+        return httpx.Response(200, json={"ok": True})
 
     caplog.set_level(logging.DEBUG)
     hc = HealthChecks(SecretStr("PINGKEY123"), "gw-1", transport=httpx.MockTransport(ok))
-    Alerts(tmp_path, SecretStr("TOPIC123"), client=_client(ok)).notify("t", "m")
+    tg = Alerts(tmp_path, TARGET, transport=httpx.MockTransport(ok))
+    assert tg.notify("t", "m")
     for name in ("httpx", "httpcore"):  # an application that raises the httpx logs to DEBUG
         logging.getLogger(name).setLevel(logging.DEBUG)
     try:
         assert hc.heartbeat()
         assert hc.ping("qd-gateway", "fail", "x")
+        assert tg.notify("t", "m2")
     finally:
         for name in ("httpx", "httpcore"):
             logging.getLogger(name).setLevel(logging.WARNING)
     assert "HTTP Request" in caplog.text and "__qd_ping_key__" in caplog.text  # the logs ran, with the placeholder
-    assert "PINGKEY123" not in caplog.text and "TOPIC123" not in caplog.text
-    assert seen[1].url.path == "/PINGKEY123/qd-host-gw-1"  # the wire still carries the key
+    assert TOKEN_PLACEHOLDER in caplog.text
+    assert "PINGKEY123" not in caplog.text and TG_TOKEN not in caplog.text and TG_CHAT not in caplog.text
+    assert seen[0].url.path == f"/bot{TG_TOKEN}/sendMessage"  # the wire still carries the token
+    assert seen[1].url.path == "/PINGKEY123/qd-host-gw-1"  # and the key
     assert seen[2].url.path == "/PINGKEY123/qd-gateway/fail"
     assert "PINGKEY123" not in repr(hc) and "PINGKEY123" not in repr(hc._client._transport)
 
@@ -437,14 +545,15 @@ def test_r6_injected_clients_still_quieten_the_httpx_logs(tmp_path: Path) -> Non
     import logging
 
     logging.getLogger("httpx").setLevel(logging.NOTSET)
-    Alerts(tmp_path, SecretStr("t"), client=_client(lambda r: httpx.Response(200)))
+    Alerts(tmp_path, TARGET, transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"ok": True})))
     assert logging.getLogger("httpx").level == logging.WARNING
 
 
 def test_r7_default_clients_ignore_the_environment_and_refuse_redirects(tmp_path: Path) -> None:
-    a = Alerts(tmp_path, SecretStr("t"))
+    a = Alerts(tmp_path, TARGET)
     h = HealthChecks(SecretStr("k"), "gw-1")
     assert isinstance(h._client._transport._inner, httpx.HTTPTransport)  # type: ignore[attr-defined]
+    assert isinstance(a._client._transport._inner, httpx.HTTPTransport)  # type: ignore[attr-defined]
     r = Alerts.for_relay(tmp_path, RELAY, KEY_ID, PUB_KEY)
     for c in (a._client, h._client, r._client):
         assert c.follow_redirects is False and c.trust_env is False
@@ -466,9 +575,9 @@ def test_r11_unspoolable_priority_5_page_raises_and_is_not_latched(tmp_path: Pat
     def h(req: httpx.Request) -> httpx.Response:
         if not up["v"]:
             raise httpx.ConnectError("down")
-        return httpx.Response(200)
+        return httpx.Response(200, json={"ok": True})
 
-    a = Alerts(root, SecretStr("t"), client=_client(h))
+    a = Alerts(root, TARGET, transport=httpx.MockTransport(h))
     with pytest.raises(PageLostError):
         a.fire("journal", "journal failure", "entries off", priority=5)
     up["v"] = True
@@ -483,7 +592,7 @@ def test_r11_lost_lower_priority_page_returns_false_and_is_retried(tmp_path: Pat
         n["v"] += 1
         raise httpx.ConnectError("down")
 
-    a = Alerts(root, SecretStr("t"), client=_client(h))
+    a = Alerts(root, TARGET, transport=httpx.MockTransport(h))
     assert a.fire("k", "t", "m", priority=4) is False
     assert a.fire("k", "t", "m", priority=4) is False
     assert n["v"] == 2
@@ -493,7 +602,7 @@ def test_r11_a_spooled_page_latches(tmp_path: Path) -> None:
     def down(req: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("down")
 
-    a = Alerts(tmp_path, SecretStr("t"), client=_client(down))
+    a = Alerts(tmp_path, TARGET, transport=httpx.MockTransport(down))
     assert a.fire("k", "t", "m", priority=5) is True
     assert a.fire("k", "t", "m", priority=5) is False
 
@@ -521,6 +630,7 @@ R13_CASES = {
     "SPY 600C and spy 600 call and 450P": ["600C", "600 call", "450P", "SPY"],
     "$aapl, (spy) and qqq:600": ["aapl", "spy", "qqq"],
     "see ntfy.sh/mytopic and hc-ping.com/abcDEFghiJKL/slug": ["ntfy.sh", "mytopic", "hc-ping.com", "abcDEFghiJKL"],
+    "bot 4242:fake-token-for-tests-only_x and 123456789:AAHfakefakefakefakefake": ["fake-token", "AAHfake", "4242:"],
     "450R and 450.00R": ["450"],
 }
 
@@ -549,7 +659,7 @@ def test_n5_pager_re_raises_a_lost_priority_5_page(tmp_path: Path) -> None:
     def down(req: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("down")
 
-    p = Pager(Alerts(_dead_spool(tmp_path), SecretStr("t"), client=_client(down)))
+    p = Pager(Alerts(_dead_spool(tmp_path), TARGET, transport=httpx.MockTransport(down)))
     p.fire("journal", "journal failure", "entries off", priority=5)
     with pytest.raises(PageLostError):
         p.close(5)
@@ -563,7 +673,7 @@ def test_n5_pager_raises_on_the_next_fire_and_on_check(tmp_path: Path) -> None:
     def down(req: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("down")
 
-    p = Pager(Alerts(_dead_spool(tmp_path), SecretStr("t"), client=_client(down)))
+    p = Pager(Alerts(_dead_spool(tmp_path), TARGET, transport=httpx.MockTransport(down)))
     p.fire("a", "t", "m", priority=5)
     for _ in range(200):
         if p.lost:
@@ -583,10 +693,10 @@ def test_r11_a_persistent_condition_re_pages_every_30_minutes(tmp_path: Path) ->
     clock = {"t": 1764421800.0}
 
     def ok(req: httpx.Request) -> httpx.Response:
-        sent.append(json.loads(req.content)["title"])
-        return httpx.Response(200)
+        sent.append(json.loads(req.content)["text"].split("\n", 1)[0])
+        return httpx.Response(200, json={"ok": True})
 
-    a = Alerts(tmp_path, SecretStr("t"), client=_client(ok), clock=lambda: clock["t"])
+    a = Alerts(tmp_path, TARGET, transport=httpx.MockTransport(ok), clock=lambda: clock["t"])
     assert a.fire("unprotected", "stop missing", "m", priority=5)
     clock["t"] += 600
     assert not a.fire("unprotected", "stop missing", "m", priority=5)  # same 30-minute bucket
@@ -604,7 +714,12 @@ def test_r11_a_persistent_condition_re_pages_every_30_minutes(tmp_path: Path) ->
 
 def test_r11_old_latches_are_pruned(tmp_path: Path) -> None:
     clock = {"t": 1764421800.0}
-    a = Alerts(tmp_path, SecretStr("t"), client=_client(lambda r: httpx.Response(200)), clock=lambda: clock["t"])
+    a = Alerts(
+        tmp_path,
+        TARGET,
+        transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"ok": True})),
+        clock=lambda: clock["t"],
+    )
     a.fire("k", "t", "m")
     clock["t"] += 3 * 86400
     a.fire("other", "t", "m")
@@ -657,3 +772,86 @@ def test_r13_rereview_inputs_are_stripped(text: str, leaks: list[str]) -> None:
 )
 def test_r13_keeps_r_multiples_percentages_times_and_dates(text: str) -> None:
     assert scrub(text) == text
+
+
+# ---- core#2 review: the token transports keep the client's timeout; tokens in error text are scrubbed ----------------
+
+
+def test_core2_b1_telegram_send_carries_the_client_timeout(tmp_path: Path) -> None:
+    """Without the request's extensions the inner transport gets no timeout and a stalled connection blocks a send
+    for ever (and a Pager drops later priority-5 pages without PageLostError)."""
+    seen: list[dict[str, Any]] = []
+
+    def ok(req: httpx.Request) -> httpx.Response:
+        seen.append(dict(req.extensions))
+        return httpx.Response(200, json={"ok": True})
+
+    assert Alerts(tmp_path, TARGET, transport=httpx.MockTransport(ok)).notify("t", "m")
+    timeout = seen[0]["timeout"]
+    assert {timeout[k] for k in ("connect", "read", "write", "pool")} == {5.0}
+
+
+def test_core2_b1_hc_ping_carries_the_client_timeout() -> None:
+    seen: list[dict[str, Any]] = []
+
+    def ok(req: httpx.Request) -> httpx.Response:
+        seen.append(dict(req.extensions))
+        return httpx.Response(200)
+
+    assert HealthChecks(SecretStr("pk"), "gw-1", transport=httpx.MockTransport(ok)).heartbeat()
+    assert {seen[0]["timeout"][k] for k in ("connect", "read", "write", "pool")} == {5.0}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "HTTPError for url: https://api.telegram.org/bot4242:fakeTokenNoDigitsHereAtAllx/sendMessage",
+        "path /bot4242:fakeTokenNoDigitsHereAtAllx/sendMessage failed",
+        "x_4242:fakeTokenNoDigitsHereAtAllx and bot4242:fakeTokenNoDigitsHereAtAllx",
+    ],
+)
+def test_core2_s1_scrubber_strips_a_bot_prefixed_token(text: str) -> None:
+    out = scrub(text)
+    assert "fakeToken" not in out and "4242" not in out
+
+
+def test_core2_n2_transport_error_has_no_context_holding_the_token(tmp_path: Path) -> None:
+    def down(req: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError(f"down {req.url}", request=req)
+
+    a = Alerts(tmp_path, TARGET, transport=httpx.MockTransport(down))
+    with pytest.raises(httpx.TransportError) as e:
+        a._client.post(send_url(a.server), content=b"{}")
+    assert e.value.__context__ is None and e.value.__cause__ is None
+    tb = e.value.__traceback__
+    while tb is not None:
+        for v in tb.tb_frame.f_locals.values():
+            assert not (isinstance(v, httpx.Request) and TG_TOKEN in str(v.url))
+        tb = tb.tb_next
+
+
+@pytest.mark.parametrize("status", [400, 401, 403, 404])
+def test_core2_r1_a_permanent_refusal_is_lost_not_spooled(tmp_path: Path, status: int) -> None:
+    """A revoked token, a blocked bot or a wrong chat id never delivers: spooling would latch the key and hide a dead
+    pager for a week. Priority 1-4: lost and not latched. Priority 5: PageLostError, so the caller fails closed."""
+    from quantdesk_core.alerts import PageLostError
+
+    no = httpx.MockTransport(lambda r: httpx.Response(status, json={"ok": False, "description": "x"}))
+    a = Alerts(tmp_path, TARGET, transport=no)
+    assert a.notify("t", "m", priority=4) is False
+    assert not (tmp_path / "spool").exists() or not list((tmp_path / "spool").glob("*.json"))
+    assert a.fire("k", "t", "m", priority=4) is False
+    assert a.fire("k", "t", "m", priority=4) is False  # not latched: tried again
+    with pytest.raises(PageLostError):
+        a.notify("t", "m", priority=5)
+    p = Pager(Alerts(tmp_path / "p", TARGET, transport=no))
+    p.fire("unprotected", "stop missing", "m", priority=5)
+    with pytest.raises(PageLostError):
+        p.close(5)
+    assert p.lost == 1
+
+
+def test_core2_r1_token_shape_needs_the_digits_the_scrubber_strips() -> None:
+    with pytest.raises(ConfigError):
+        TelegramTarget.of(SecretStr("12:fake-token-for-tests-only_x"), "1")
+    assert "fake-token" not in scrub("12345:fake-token-for-tests-only_x")

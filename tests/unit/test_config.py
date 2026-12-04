@@ -144,7 +144,7 @@ def test_r17_hosts_cannot_be_retargeted_at_runtime() -> None:
 def test_r18_an_origin_has_no_path_and_a_url_may() -> None:
     from quantdesk_core.config import https_origin, https_url
 
-    assert https_origin("https://ntfy.sh") == "https://ntfy.sh"
+    assert https_origin("https://api.telegram.org") == "https://api.telegram.org"
     with pytest.raises(ValueError):
         https_origin("https://evil.example/anything")
     assert https_url("https://api.example.test/ingest") == "https://api.example.test/ingest"
