@@ -6,6 +6,7 @@ import threading
 from collections.abc import Callable
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -191,7 +192,7 @@ def test_telegram_transport_error_does_not_carry_the_token(tmp_path: Path) -> No
     with pytest.raises(httpx.TransportError) as e:
         a._client.post(send_url(a.server), content=b"{}")
     assert TG_TOKEN not in repr(e.value) and TG_TOKEN not in str(e.value)
-    assert e.value.__cause__ is None and e.value.__suppress_context__
+    assert e.value.__cause__ is None and e.value.__context__ is None
     assert a.notify("t", "m") is False  # and delivery itself never raises
 
 
@@ -768,3 +769,59 @@ def test_r13_rereview_inputs_are_stripped(text: str, leaks: list[str]) -> None:
 )
 def test_r13_keeps_r_multiples_percentages_times_and_dates(text: str) -> None:
     assert scrub(text) == text
+
+
+# ---- core#2 review: the token transports keep the client's timeout; tokens in error text are scrubbed ----------------
+
+
+def test_core2_b1_telegram_send_carries_the_client_timeout(tmp_path: Path) -> None:
+    """Without the request's extensions the inner transport gets no timeout and a stalled connection blocks a send
+    for ever (and a Pager drops later priority-5 pages without PageLostError)."""
+    seen: list[dict[str, Any]] = []
+
+    def ok(req: httpx.Request) -> httpx.Response:
+        seen.append(dict(req.extensions))
+        return httpx.Response(200, json={"ok": True})
+
+    assert Alerts(tmp_path, TARGET, transport=httpx.MockTransport(ok)).notify("t", "m")
+    timeout = seen[0]["timeout"]
+    assert {timeout[k] for k in ("connect", "read", "write", "pool")} == {5.0}
+
+
+def test_core2_b1_hc_ping_carries_the_client_timeout() -> None:
+    seen: list[dict[str, Any]] = []
+
+    def ok(req: httpx.Request) -> httpx.Response:
+        seen.append(dict(req.extensions))
+        return httpx.Response(200)
+
+    assert HealthChecks(SecretStr("pk"), "gw-1", transport=httpx.MockTransport(ok)).heartbeat()
+    assert {seen[0]["timeout"][k] for k in ("connect", "read", "write", "pool")} == {5.0}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "HTTPError for url: https://api.telegram.org/bot4242:fakeTokenNoDigitsHereAtAllx/sendMessage",
+        "path /bot4242:fakeTokenNoDigitsHereAtAllx/sendMessage failed",
+        "x_4242:fakeTokenNoDigitsHereAtAllx and bot4242:fakeTokenNoDigitsHereAtAllx",
+    ],
+)
+def test_core2_s1_scrubber_strips_a_bot_prefixed_token(text: str) -> None:
+    out = scrub(text)
+    assert "fakeToken" not in out and "4242" not in out
+
+
+def test_core2_n2_transport_error_has_no_context_holding_the_token(tmp_path: Path) -> None:
+    def down(req: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError(f"down {req.url}", request=req)
+
+    a = Alerts(tmp_path, TARGET, transport=httpx.MockTransport(down))
+    with pytest.raises(httpx.TransportError) as e:
+        a._client.post(send_url(a.server), content=b"{}")
+    assert e.value.__context__ is None and e.value.__cause__ is None
+    tb = e.value.__traceback__
+    while tb is not None:
+        for v in tb.tb_frame.f_locals.values():
+            assert not (isinstance(v, httpx.Request) and TG_TOKEN in str(v.url))
+        tb = tb.tb_next

@@ -230,9 +230,9 @@ class Alerts:
         try:
             body = body_of(self._telegram, msg["title"], msg["message"], int(msg["priority"]))
             r = self._client.post(send_url(self.server), content=body, headers={"content-type": "application/json"})
+            return accepted(r)
         except Exception:  # noqa: BLE001 — delivery never raises; the page is spooled
             return False
-        return accepted(r)
 
     def _post_relay(self, msg: dict[str, Any]) -> bool:
         """Sign and POST one page. `msg["signed_ts"]` records the second it was last signed at; a re-send is signed at

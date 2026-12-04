@@ -54,6 +54,7 @@ class _KeyTransport(httpx.BaseTransport):
             request.url.copy_with(path=path.replace(KEY_PLACEHOLDER, self._key.get_secret_value(), 1)),
             headers=request.headers,
             content=request.content,
+            extensions=request.extensions,  # the client's timeout lives here: without it a ping never times out
         )
         return self._inner.handle_request(real)
 

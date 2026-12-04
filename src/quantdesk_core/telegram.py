@@ -82,11 +82,14 @@ class _TokenTransport(httpx.BaseTransport):
             request.url.copy_with(path=SEND_PATH.replace(TOKEN_PLACEHOLDER, self._token.get_secret_value(), 1)),
             headers=request.headers,
             content=request.content,
+            extensions=request.extensions,  # the client's timeout lives here: without it a send never times out
         )
         try:
             return self._inner.handle_request(real)
-        except Exception:  # noqa: BLE001 — never let an exception carry the request that holds the token
-            raise httpx.TransportError("telegram send failed") from None
+        except Exception:  # noqa: BLE001, S110 — never let an exception carry the request that holds the token
+            pass
+        del real  # nothing that holds the token stays in this frame or in the new exception's __context__
+        raise httpx.TransportError("telegram send failed")
 
     def close(self) -> None:
         self._inner.close()

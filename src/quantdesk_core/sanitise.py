@@ -43,7 +43,7 @@ PAGE_CHARS: Final = re.compile(r"[A-Za-z0-9 .,:;()'+%/_>?*-]*")
 ALLOWED_CAPS: Final = frozenset({"ET", "UTC", "NY", "OK", "QD", "API", "SLO", "HTTP", "SIP", "OPRA", "OTO"})
 
 _URL: Final = re.compile(r"\b[a-z][a-z0-9+.-]*://\S+", re.I)
-_BOT_TOKEN: Final = re.compile(r"\b\d{3,}:[A-Za-z0-9_-]{20,}", re.ASCII)
+_BOT_TOKEN: Final = re.compile(r"(?<![0-9])\d{3,}:[A-Za-z0-9_-]{20,}", re.ASCII)  # also "bot<token>", "x_<token>"
 _EMAIL: Final = re.compile(r"\S+@\S+")
 _PATH: Final = re.compile(r"(?<![\w.])/[\w.-]+(?:/[\w.-]+)+")
 _MONEY: Final = re.compile(r"(?:US|AU|A)?\$\s?-?\d[\d,]*(?:\.\d+)?|\b\d[\d,]*(?:\.\d+)?\s?(?:USD|AUD|dollars?)\b", re.I)
