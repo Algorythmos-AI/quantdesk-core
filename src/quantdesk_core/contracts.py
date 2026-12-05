@@ -29,6 +29,7 @@ from quantdesk_core.errors import FailClosedError
 
 LOCK_NAME = "contracts.lock.json"
 NAMES = (
+    "calendar",
     "control",
     "health",
     "ingest_journal",
@@ -36,6 +37,7 @@ NAMES = (
     "ingest_radar",
     "intent",
     "order_event",
+    "readiness",
     "snapshot",
 )
 

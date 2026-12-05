@@ -41,6 +41,9 @@ SAMPLES = [
     "b1c2d3e4-0000",
     "A" * 64,
     "f" * 64,
+    "dlv-20261204-0001",
+    "Open the account, then run it once.",
+    "<b>",
 ]
 
 

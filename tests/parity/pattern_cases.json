@@ -687,6 +687,91 @@
    "match": false
   },
   {
+   "pattern": "^(?!.*[0-9]{4})[a-z][a-z0-9-]{1,31}(?![\\s\\S])",
+   "input": "dlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^(?!.*[0-9]{4})[a-z][a-z0-9-]{1,31}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\n",
+   "match": false
+  },
+  {
+   "pattern": "^(?!.*[0-9]{4})[a-z][a-z0-9-]{1,31}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^(?!.*[0-9]{4})[a-z][a-z0-9-]{1,31}(?![\\s\\S])",
+   "input": "\ndlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^(?!.*[0-9]{4})[a-z][a-z0-9-]{1,31}(?![\\s\\S])",
+   "input": "dlv-20261204-0001 ",
+   "match": false
+  },
+  {
+   "pattern": "^(?!.*[0-9]{4})[a-z][a-z0-9-]{1,31}(?![\\s\\S])",
+   "input": "dlv-٢٠٢٦١٢٠٤-٠٠٠١",
+   "match": false
+  },
+  {
+   "pattern": "^(?!.*[0-9]{4})[a-z][a-z0-9-]{1,31}(?![\\s\\S])",
+   "input": "dlv-2０2612０4-０００1",
+   "match": false
+  },
+  {
+   "pattern": "^(?!.*[0-9]{4})[a-z][a-z0-9-]{1,31}(?![\\s\\S])",
+   "input": "Open the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^(?!.*[0-9]{4})[a-z][a-z0-9-]{1,31}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\n",
+   "match": false
+  },
+  {
+   "pattern": "^(?!.*[0-9]{4})[a-z][a-z0-9-]{1,31}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^(?!.*[0-9]{4})[a-z][a-z0-9-]{1,31}(?![\\s\\S])",
+   "input": "\nOpen the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^(?!.*[0-9]{4})[a-z][a-z0-9-]{1,31}(?![\\s\\S])",
+   "input": "Open the account, then run it once. ",
+   "match": false
+  },
+  {
+   "pattern": "^(?!.*[0-9]{4})[a-z][a-z0-9-]{1,31}(?![\\s\\S])",
+   "input": "<b>",
+   "match": false
+  },
+  {
+   "pattern": "^(?!.*[0-9]{4})[a-z][a-z0-9-]{1,31}(?![\\s\\S])",
+   "input": "<b>\n",
+   "match": false
+  },
+  {
+   "pattern": "^(?!.*[0-9]{4})[a-z][a-z0-9-]{1,31}(?![\\s\\S])",
+   "input": "<b>\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^(?!.*[0-9]{4})[a-z][a-z0-9-]{1,31}(?![\\s\\S])",
+   "input": "\n<b>",
+   "match": false
+  },
+  {
+   "pattern": "^(?!.*[0-9]{4})[a-z][a-z0-9-]{1,31}(?![\\s\\S])",
+   "input": "<b> ",
+   "match": false
+  },
+  {
    "pattern": "^([01]?[0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?(?![\\s\\S])",
    "input": "ABCD",
    "match": false
@@ -1372,6 +1457,91 @@
    "match": false
   },
   {
+   "pattern": "^([01]?[0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?(?![\\s\\S])",
+   "input": "dlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^([01]?[0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?(?![\\s\\S])",
+   "input": "dlv-20261204-0001\n",
+   "match": false
+  },
+  {
+   "pattern": "^([01]?[0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?(?![\\s\\S])",
+   "input": "dlv-20261204-0001\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^([01]?[0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?(?![\\s\\S])",
+   "input": "\ndlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^([01]?[0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?(?![\\s\\S])",
+   "input": "dlv-20261204-0001 ",
+   "match": false
+  },
+  {
+   "pattern": "^([01]?[0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?(?![\\s\\S])",
+   "input": "dlv-٢٠٢٦١٢٠٤-٠٠٠١",
+   "match": false
+  },
+  {
+   "pattern": "^([01]?[0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?(?![\\s\\S])",
+   "input": "dlv-2０2612０4-０００1",
+   "match": false
+  },
+  {
+   "pattern": "^([01]?[0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?(?![\\s\\S])",
+   "input": "Open the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^([01]?[0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?(?![\\s\\S])",
+   "input": "Open the account, then run it once.\n",
+   "match": false
+  },
+  {
+   "pattern": "^([01]?[0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?(?![\\s\\S])",
+   "input": "Open the account, then run it once.\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^([01]?[0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?(?![\\s\\S])",
+   "input": "\nOpen the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^([01]?[0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?(?![\\s\\S])",
+   "input": "Open the account, then run it once. ",
+   "match": false
+  },
+  {
+   "pattern": "^([01]?[0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?(?![\\s\\S])",
+   "input": "<b>",
+   "match": false
+  },
+  {
+   "pattern": "^([01]?[0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?(?![\\s\\S])",
+   "input": "<b>\n",
+   "match": false
+  },
+  {
+   "pattern": "^([01]?[0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?(?![\\s\\S])",
+   "input": "<b>\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^([01]?[0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?(?![\\s\\S])",
+   "input": "\n<b>",
+   "match": false
+  },
+  {
+   "pattern": "^([01]?[0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?(?![\\s\\S])",
+   "input": "<b> ",
+   "match": false
+  },
+  {
    "pattern": "^(v?[0-9]+\\.[0-9]+\\.[0-9]+|[0-9a-f]{7,40})(?![\\s\\S])",
    "input": "ABCD",
    "match": false
@@ -2057,6 +2227,2401 @@
    "match": false
   },
   {
+   "pattern": "^(v?[0-9]+\\.[0-9]+\\.[0-9]+|[0-9a-f]{7,40})(?![\\s\\S])",
+   "input": "dlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^(v?[0-9]+\\.[0-9]+\\.[0-9]+|[0-9a-f]{7,40})(?![\\s\\S])",
+   "input": "dlv-20261204-0001\n",
+   "match": false
+  },
+  {
+   "pattern": "^(v?[0-9]+\\.[0-9]+\\.[0-9]+|[0-9a-f]{7,40})(?![\\s\\S])",
+   "input": "dlv-20261204-0001\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^(v?[0-9]+\\.[0-9]+\\.[0-9]+|[0-9a-f]{7,40})(?![\\s\\S])",
+   "input": "\ndlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^(v?[0-9]+\\.[0-9]+\\.[0-9]+|[0-9a-f]{7,40})(?![\\s\\S])",
+   "input": "dlv-20261204-0001 ",
+   "match": false
+  },
+  {
+   "pattern": "^(v?[0-9]+\\.[0-9]+\\.[0-9]+|[0-9a-f]{7,40})(?![\\s\\S])",
+   "input": "dlv-٢٠٢٦١٢٠٤-٠٠٠١",
+   "match": false
+  },
+  {
+   "pattern": "^(v?[0-9]+\\.[0-9]+\\.[0-9]+|[0-9a-f]{7,40})(?![\\s\\S])",
+   "input": "dlv-2０2612０4-０００1",
+   "match": false
+  },
+  {
+   "pattern": "^(v?[0-9]+\\.[0-9]+\\.[0-9]+|[0-9a-f]{7,40})(?![\\s\\S])",
+   "input": "Open the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^(v?[0-9]+\\.[0-9]+\\.[0-9]+|[0-9a-f]{7,40})(?![\\s\\S])",
+   "input": "Open the account, then run it once.\n",
+   "match": false
+  },
+  {
+   "pattern": "^(v?[0-9]+\\.[0-9]+\\.[0-9]+|[0-9a-f]{7,40})(?![\\s\\S])",
+   "input": "Open the account, then run it once.\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^(v?[0-9]+\\.[0-9]+\\.[0-9]+|[0-9a-f]{7,40})(?![\\s\\S])",
+   "input": "\nOpen the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^(v?[0-9]+\\.[0-9]+\\.[0-9]+|[0-9a-f]{7,40})(?![\\s\\S])",
+   "input": "Open the account, then run it once. ",
+   "match": false
+  },
+  {
+   "pattern": "^(v?[0-9]+\\.[0-9]+\\.[0-9]+|[0-9a-f]{7,40})(?![\\s\\S])",
+   "input": "<b>",
+   "match": false
+  },
+  {
+   "pattern": "^(v?[0-9]+\\.[0-9]+\\.[0-9]+|[0-9a-f]{7,40})(?![\\s\\S])",
+   "input": "<b>\n",
+   "match": false
+  },
+  {
+   "pattern": "^(v?[0-9]+\\.[0-9]+\\.[0-9]+|[0-9a-f]{7,40})(?![\\s\\S])",
+   "input": "<b>\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^(v?[0-9]+\\.[0-9]+\\.[0-9]+|[0-9a-f]{7,40})(?![\\s\\S])",
+   "input": "\n<b>",
+   "match": false
+  },
+  {
+   "pattern": "^(v?[0-9]+\\.[0-9]+\\.[0-9]+|[0-9a-f]{7,40})(?![\\s\\S])",
+   "input": "<b> ",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "ABCD",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "ABCD\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "ABCD\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "\nABCD",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "ABCD ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "BRK.B",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "BRK.B\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "BRK.B\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "\nBRK.B",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "BRK.B ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "ABCD261218C00200000",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "ABCD261218C00200000\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "ABCD261218C00200000\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "\nABCD261218C00200000",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "ABCD261218C00200000 ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "ABCD٢٦١٢١٨C٠٠٢٠٠٠٠٠",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "ABCD261218C００2０００００",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "live-main",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "live-main\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "live-main\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "\nlive-main",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "live-main ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "gap_hunter",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "gap_hunter\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "gap_hunter\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "\ngap_hunter",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "gap_hunter ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "owner",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "owner\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "owner\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "\nowner",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "owner ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "gateway-1",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "gateway-1\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "gateway-1\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "\ngateway-1",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "gateway-1 ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "gateway-١",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "GAP_BREAK",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "GAP_BREAK\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "GAP_BREAK\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "\nGAP_BREAK",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "GAP_BREAK ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "qd-gap_hunter-20261201-382194b3c98d5565",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "qd-gap_hunter-20261201-382194b3c98d5565\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "qd-gap_hunter-20261201-382194b3c98d5565\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "\nqd-gap_hunter-20261201-382194b3c98d5565",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "qd-gap_hunter-20261201-382194b3c98d5565 ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "qd-gap_hunter-٢٠٢٦١٢٠١-٣٨٢١٩٤b٣c٩٨d٥٥٦٥",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "qd-gap_hunter-2０2612０1-382194b3c98d5565",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "qd-gap_hunter-20261201-382194b3c98d5565-e0",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "qd-gap_hunter-20261201-382194b3c98d5565-e0\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "qd-gap_hunter-20261201-382194b3c98d5565-e0\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "\nqd-gap_hunter-20261201-382194b3c98d5565-e0",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "qd-gap_hunter-20261201-382194b3c98d5565-e0 ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "qd-gap_hunter-٢٠٢٦١٢٠١-٣٨٢١٩٤b٣c٩٨d٥٥٦٥-e٠",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "qd-gap_hunter-2０2612０1-382194b3c98d5565-e０",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "2026-12-01",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "2026-12-01\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "2026-12-01\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "\n2026-12-01",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "2026-12-01 ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "٢٠٢٦-١٢-٠١",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "2０26-12-０1",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "2026-12-01T14:31:01Z",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "2026-12-01T14:31:01Z\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "2026-12-01T14:31:01Z\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "\n2026-12-01T14:31:01Z",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "2026-12-01T14:31:01Z ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "٢٠٢٦-١٢-٠١T١٤:٣١:٠١Z",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "2０26-12-０1T14:31:０1Z",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "2026-12-01T14:31:01.123+00:00",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "2026-12-01T14:31:01.123+00:00\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "2026-12-01T14:31:01.123+00:00\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "\n2026-12-01T14:31:01.123+00:00",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "2026-12-01T14:31:01.123+00:00 ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "٢٠٢٦-١٢-٠١T١٤:٣١:٠١.١٢٣+٠٠:٠٠",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "2０26-12-０1T14:31:０1.123+００:００",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "09:30",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "09:30\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "09:30\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "\n09:30",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "09:30 ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "٠٩:٣٠",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "０9:3０",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "9:30",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "9:30\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "9:30\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "\n9:30",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "9:30 ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "٩:٣٠",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "9:3０",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "0.1.0",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "0.1.0\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "0.1.0\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "\n0.1.0",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "0.1.0 ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "٠.١.٠",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "０.1.０",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "a1b2c3d",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "a1b2c3d\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "a1b2c3d\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "\na1b2c3d",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "a1b2c3d ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "a١b٢c٣d",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "USD",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "USD\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "USD\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "\nUSD",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "USD ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "filled",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "filled\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "filled\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "\nfilled",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "filled ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "https://claude.ai/x",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "https://claude.ai/x\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "https://claude.ai/x\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "\nhttps://claude.ai/x",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "https://claude.ai/x ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "b1c2d3e4-0000",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "b1c2d3e4-0000\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "b1c2d3e4-0000\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "\nb1c2d3e4-0000",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "b1c2d3e4-0000 ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "b١c٢d٣e٤-٠٠٠٠",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "b1c2d3e4-００００",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "\nffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "dlv-20261204-0001",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "\ndlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "dlv-20261204-0001 ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "dlv-٢٠٢٦١٢٠٤-٠٠٠١",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "dlv-2０2612０4-０００1",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "Open the account, then run it once.",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "\nOpen the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "Open the account, then run it once. ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "<b>\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "<b>\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "\n<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,300}(?![\\s\\S])",
+   "input": "<b> ",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "ABCD",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "ABCD\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "ABCD\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "\nABCD",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "ABCD ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "BRK.B",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "BRK.B\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "BRK.B\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "\nBRK.B",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "BRK.B ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "ABCD261218C00200000",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "ABCD261218C00200000\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "ABCD261218C00200000\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "\nABCD261218C00200000",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "ABCD261218C00200000 ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "ABCD٢٦١٢١٨C٠٠٢٠٠٠٠٠",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "ABCD261218C００2０００００",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "live-main",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "live-main\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "live-main\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "\nlive-main",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "live-main ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "gap_hunter",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "gap_hunter\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "gap_hunter\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "\ngap_hunter",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "gap_hunter ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "owner",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "owner\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "owner\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "\nowner",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "owner ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "gateway-1",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "gateway-1\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "gateway-1\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "\ngateway-1",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "gateway-1 ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "gateway-١",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "GAP_BREAK",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "GAP_BREAK\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "GAP_BREAK\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "\nGAP_BREAK",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "GAP_BREAK ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "qd-gap_hunter-20261201-382194b3c98d5565",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "qd-gap_hunter-20261201-382194b3c98d5565\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "qd-gap_hunter-20261201-382194b3c98d5565\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "\nqd-gap_hunter-20261201-382194b3c98d5565",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "qd-gap_hunter-20261201-382194b3c98d5565 ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "qd-gap_hunter-٢٠٢٦١٢٠١-٣٨٢١٩٤b٣c٩٨d٥٥٦٥",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "qd-gap_hunter-2０2612０1-382194b3c98d5565",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "qd-gap_hunter-20261201-382194b3c98d5565-e0",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "qd-gap_hunter-20261201-382194b3c98d5565-e0\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "qd-gap_hunter-20261201-382194b3c98d5565-e0\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "\nqd-gap_hunter-20261201-382194b3c98d5565-e0",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "qd-gap_hunter-20261201-382194b3c98d5565-e0 ",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "qd-gap_hunter-٢٠٢٦١٢٠١-٣٨٢١٩٤b٣c٩٨d٥٥٦٥-e٠",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "qd-gap_hunter-2０2612０1-382194b3c98d5565-e０",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "2026-12-01",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "2026-12-01\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "2026-12-01\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "\n2026-12-01",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "2026-12-01 ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "٢٠٢٦-١٢-٠١",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "2０26-12-０1",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "2026-12-01T14:31:01Z",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "2026-12-01T14:31:01Z\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "2026-12-01T14:31:01Z\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "\n2026-12-01T14:31:01Z",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "2026-12-01T14:31:01Z ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "٢٠٢٦-١٢-٠١T١٤:٣١:٠١Z",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "2０26-12-０1T14:31:０1Z",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "2026-12-01T14:31:01.123+00:00",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "2026-12-01T14:31:01.123+00:00\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "2026-12-01T14:31:01.123+00:00\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "\n2026-12-01T14:31:01.123+00:00",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "2026-12-01T14:31:01.123+00:00 ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "٢٠٢٦-١٢-٠١T١٤:٣١:٠١.١٢٣+٠٠:٠٠",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "2０26-12-０1T14:31:０1.123+００:００",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "09:30",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "09:30\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "09:30\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "\n09:30",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "09:30 ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "٠٩:٣٠",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "０9:3０",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "9:30",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "9:30\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "9:30\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "\n9:30",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "9:30 ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "٩:٣٠",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "9:3０",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "0.1.0",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "0.1.0\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "0.1.0\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "\n0.1.0",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "0.1.0 ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "٠.١.٠",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "０.1.０",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "a1b2c3d",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "a1b2c3d\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "a1b2c3d\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "\na1b2c3d",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "a1b2c3d ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "a١b٢c٣d",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "USD",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "USD\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "USD\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "\nUSD",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "USD ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "filled",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "filled\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "filled\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "\nfilled",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "filled ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "https://claude.ai/x",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "https://claude.ai/x\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "https://claude.ai/x\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "\nhttps://claude.ai/x",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "https://claude.ai/x ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "b1c2d3e4-0000",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "b1c2d3e4-0000\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "b1c2d3e4-0000\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "\nb1c2d3e4-0000",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "b1c2d3e4-0000 ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "b١c٢d٣e٤-٠٠٠٠",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "b1c2d3e4-００００",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA ",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "\nffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff ",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "dlv-20261204-0001",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "\ndlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "dlv-20261204-0001 ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "dlv-٢٠٢٦١٢٠٤-٠٠٠١",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "dlv-2０2612０4-０００1",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "Open the account, then run it once.",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "\nOpen the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "Open the account, then run it once. ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "<b>\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "<b>\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "\n<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,40}(?![\\s\\S])",
+   "input": "<b> ",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "ABCD",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "ABCD\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "ABCD\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "\nABCD",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "ABCD ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "BRK.B",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "BRK.B\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "BRK.B\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "\nBRK.B",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "BRK.B ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "ABCD261218C00200000",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "ABCD261218C00200000\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "ABCD261218C00200000\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "\nABCD261218C00200000",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "ABCD261218C00200000 ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "ABCD٢٦١٢١٨C٠٠٢٠٠٠٠٠",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "ABCD261218C００2０００００",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "live-main",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "live-main\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "live-main\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "\nlive-main",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "live-main ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "gap_hunter",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "gap_hunter\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "gap_hunter\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "\ngap_hunter",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "gap_hunter ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "owner",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "owner\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "owner\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "\nowner",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "owner ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "gateway-1",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "gateway-1\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "gateway-1\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "\ngateway-1",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "gateway-1 ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "gateway-١",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "GAP_BREAK",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "GAP_BREAK\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "GAP_BREAK\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "\nGAP_BREAK",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "GAP_BREAK ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "qd-gap_hunter-20261201-382194b3c98d5565",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "qd-gap_hunter-20261201-382194b3c98d5565\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "qd-gap_hunter-20261201-382194b3c98d5565\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "\nqd-gap_hunter-20261201-382194b3c98d5565",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "qd-gap_hunter-20261201-382194b3c98d5565 ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "qd-gap_hunter-٢٠٢٦١٢٠١-٣٨٢١٩٤b٣c٩٨d٥٥٦٥",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "qd-gap_hunter-2０2612０1-382194b3c98d5565",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "qd-gap_hunter-20261201-382194b3c98d5565-e0",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "qd-gap_hunter-20261201-382194b3c98d5565-e0\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "qd-gap_hunter-20261201-382194b3c98d5565-e0\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "\nqd-gap_hunter-20261201-382194b3c98d5565-e0",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "qd-gap_hunter-20261201-382194b3c98d5565-e0 ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "qd-gap_hunter-٢٠٢٦١٢٠١-٣٨٢١٩٤b٣c٩٨d٥٥٦٥-e٠",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "qd-gap_hunter-2０2612０1-382194b3c98d5565-e０",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "2026-12-01",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "2026-12-01\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "2026-12-01\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "\n2026-12-01",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "2026-12-01 ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "٢٠٢٦-١٢-٠١",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "2０26-12-０1",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "2026-12-01T14:31:01Z",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "2026-12-01T14:31:01Z\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "2026-12-01T14:31:01Z\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "\n2026-12-01T14:31:01Z",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "2026-12-01T14:31:01Z ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "٢٠٢٦-١٢-٠١T١٤:٣١:٠١Z",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "2０26-12-０1T14:31:０1Z",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "2026-12-01T14:31:01.123+00:00",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "2026-12-01T14:31:01.123+00:00\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "2026-12-01T14:31:01.123+00:00\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "\n2026-12-01T14:31:01.123+00:00",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "2026-12-01T14:31:01.123+00:00 ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "٢٠٢٦-١٢-٠١T١٤:٣١:٠١.١٢٣+٠٠:٠٠",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "2０26-12-０1T14:31:０1.123+００:００",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "09:30",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "09:30\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "09:30\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "\n09:30",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "09:30 ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "٠٩:٣٠",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "０9:3０",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "9:30",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "9:30\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "9:30\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "\n9:30",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "9:30 ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "٩:٣٠",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "9:3０",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "0.1.0",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "0.1.0\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "0.1.0\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "\n0.1.0",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "0.1.0 ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "٠.١.٠",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "０.1.０",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "a1b2c3d",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "a1b2c3d\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "a1b2c3d\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "\na1b2c3d",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "a1b2c3d ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "a١b٢c٣d",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "USD",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "USD\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "USD\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "\nUSD",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "USD ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "filled",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "filled\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "filled\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "\nfilled",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "filled ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "https://claude.ai/x",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "https://claude.ai/x\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "https://claude.ai/x\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "\nhttps://claude.ai/x",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "https://claude.ai/x ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "b1c2d3e4-0000",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "b1c2d3e4-0000\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "b1c2d3e4-0000\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "\nb1c2d3e4-0000",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "b1c2d3e4-0000 ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "b١c٢d٣e٤-٠٠٠٠",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "b1c2d3e4-００００",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA ",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "\nffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff ",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "dlv-20261204-0001",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "\ndlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "dlv-20261204-0001 ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "dlv-٢٠٢٦١٢٠٤-٠٠٠١",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "dlv-2０2612０4-０００1",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "Open the account, then run it once.",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "\nOpen the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "Open the account, then run it once. ",
+   "match": true
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "<b>\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "<b>\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "\n<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[ -;=?-~]{1,60}(?![\\s\\S])",
+   "input": "<b> ",
+   "match": false
+  },
+  {
    "pattern": "^[0-9]{2}:[0-9]{2}(?![\\s\\S])",
    "input": "ABCD",
    "match": false
@@ -2742,6 +5307,91 @@
    "match": false
   },
   {
+   "pattern": "^[0-9]{2}:[0-9]{2}(?![\\s\\S])",
+   "input": "dlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{2}:[0-9]{2}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\n",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{2}:[0-9]{2}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{2}:[0-9]{2}(?![\\s\\S])",
+   "input": "\ndlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{2}:[0-9]{2}(?![\\s\\S])",
+   "input": "dlv-20261204-0001 ",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{2}:[0-9]{2}(?![\\s\\S])",
+   "input": "dlv-٢٠٢٦١٢٠٤-٠٠٠١",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{2}:[0-9]{2}(?![\\s\\S])",
+   "input": "dlv-2０2612０4-０００1",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{2}:[0-9]{2}(?![\\s\\S])",
+   "input": "Open the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{2}:[0-9]{2}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\n",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{2}:[0-9]{2}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{2}:[0-9]{2}(?![\\s\\S])",
+   "input": "\nOpen the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{2}:[0-9]{2}(?![\\s\\S])",
+   "input": "Open the account, then run it once. ",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{2}:[0-9]{2}(?![\\s\\S])",
+   "input": "<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{2}:[0-9]{2}(?![\\s\\S])",
+   "input": "<b>\n",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{2}:[0-9]{2}(?![\\s\\S])",
+   "input": "<b>\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{2}:[0-9]{2}(?![\\s\\S])",
+   "input": "\n<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{2}:[0-9]{2}(?![\\s\\S])",
+   "input": "<b> ",
+   "match": false
+  },
+  {
    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}(?![\\s\\S])",
    "input": "ABCD",
    "match": false
@@ -3427,6 +6077,91 @@
    "match": false
   },
   {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}(?![\\s\\S])",
+   "input": "dlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\n",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}(?![\\s\\S])",
+   "input": "\ndlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}(?![\\s\\S])",
+   "input": "dlv-20261204-0001 ",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}(?![\\s\\S])",
+   "input": "dlv-٢٠٢٦١٢٠٤-٠٠٠١",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}(?![\\s\\S])",
+   "input": "dlv-2０2612０4-０００1",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}(?![\\s\\S])",
+   "input": "Open the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\n",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}(?![\\s\\S])",
+   "input": "\nOpen the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}(?![\\s\\S])",
+   "input": "Open the account, then run it once. ",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}(?![\\s\\S])",
+   "input": "<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}(?![\\s\\S])",
+   "input": "<b>\n",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}(?![\\s\\S])",
+   "input": "<b>\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}(?![\\s\\S])",
+   "input": "\n<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}(?![\\s\\S])",
+   "input": "<b> ",
+   "match": false
+  },
+  {
    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
    "input": "ABCD",
    "match": false
@@ -4112,6 +6847,91 @@
    "match": false
   },
   {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
+   "input": "dlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
+   "input": "dlv-20261204-0001\n",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
+   "input": "dlv-20261204-0001\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
+   "input": "\ndlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
+   "input": "dlv-20261204-0001 ",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
+   "input": "dlv-٢٠٢٦١٢٠٤-٠٠٠١",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
+   "input": "dlv-2０2612０4-０００1",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
+   "input": "Open the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
+   "input": "Open the account, then run it once.\n",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
+   "input": "Open the account, then run it once.\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
+   "input": "\nOpen the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
+   "input": "Open the account, then run it once. ",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
+   "input": "<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
+   "input": "<b>\n",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
+   "input": "<b>\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
+   "input": "\n<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
+   "input": "<b> ",
+   "match": false
+  },
+  {
    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
    "input": "ABCD",
    "match": false
@@ -4797,6 +7617,91 @@
    "match": false
   },
   {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
+   "input": "dlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
+   "input": "dlv-20261204-0001\n",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
+   "input": "dlv-20261204-0001\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
+   "input": "\ndlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
+   "input": "dlv-20261204-0001 ",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
+   "input": "dlv-٢٠٢٦١٢٠٤-٠٠٠١",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
+   "input": "dlv-2０2612０4-０００1",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
+   "input": "Open the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
+   "input": "Open the account, then run it once.\n",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
+   "input": "Open the account, then run it once.\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
+   "input": "\nOpen the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
+   "input": "Open the account, then run it once. ",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
+   "input": "<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
+   "input": "<b>\n",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
+   "input": "<b>\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
+   "input": "\n<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})(?![\\s\\S])",
+   "input": "<b> ",
+   "match": false
+  },
+  {
    "pattern": "^[0-9a-f]{64}(?![\\s\\S])",
    "input": "ABCD",
    "match": false
@@ -5482,6 +8387,91 @@
    "match": false
   },
   {
+   "pattern": "^[0-9a-f]{64}(?![\\s\\S])",
+   "input": "dlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9a-f]{64}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\n",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9a-f]{64}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9a-f]{64}(?![\\s\\S])",
+   "input": "\ndlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9a-f]{64}(?![\\s\\S])",
+   "input": "dlv-20261204-0001 ",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9a-f]{64}(?![\\s\\S])",
+   "input": "dlv-٢٠٢٦١٢٠٤-٠٠٠١",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9a-f]{64}(?![\\s\\S])",
+   "input": "dlv-2０2612０4-０００1",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9a-f]{64}(?![\\s\\S])",
+   "input": "Open the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9a-f]{64}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\n",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9a-f]{64}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9a-f]{64}(?![\\s\\S])",
+   "input": "\nOpen the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9a-f]{64}(?![\\s\\S])",
+   "input": "Open the account, then run it once. ",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9a-f]{64}(?![\\s\\S])",
+   "input": "<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9a-f]{64}(?![\\s\\S])",
+   "input": "<b>\n",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9a-f]{64}(?![\\s\\S])",
+   "input": "<b>\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9a-f]{64}(?![\\s\\S])",
+   "input": "\n<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[0-9a-f]{64}(?![\\s\\S])",
+   "input": "<b> ",
+   "match": false
+  },
+  {
    "pattern": "^[A-Z0-9.\\-/ ]+(?![\\s\\S])",
    "input": "ABCD",
    "match": true
@@ -6167,6 +9157,91 @@
    "match": false
   },
   {
+   "pattern": "^[A-Z0-9.\\-/ ]+(?![\\s\\S])",
+   "input": "dlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9.\\-/ ]+(?![\\s\\S])",
+   "input": "dlv-20261204-0001\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9.\\-/ ]+(?![\\s\\S])",
+   "input": "dlv-20261204-0001\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9.\\-/ ]+(?![\\s\\S])",
+   "input": "\ndlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9.\\-/ ]+(?![\\s\\S])",
+   "input": "dlv-20261204-0001 ",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9.\\-/ ]+(?![\\s\\S])",
+   "input": "dlv-٢٠٢٦١٢٠٤-٠٠٠١",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9.\\-/ ]+(?![\\s\\S])",
+   "input": "dlv-2０2612０4-０００1",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9.\\-/ ]+(?![\\s\\S])",
+   "input": "Open the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9.\\-/ ]+(?![\\s\\S])",
+   "input": "Open the account, then run it once.\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9.\\-/ ]+(?![\\s\\S])",
+   "input": "Open the account, then run it once.\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9.\\-/ ]+(?![\\s\\S])",
+   "input": "\nOpen the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9.\\-/ ]+(?![\\s\\S])",
+   "input": "Open the account, then run it once. ",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9.\\-/ ]+(?![\\s\\S])",
+   "input": "<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9.\\-/ ]+(?![\\s\\S])",
+   "input": "<b>\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9.\\-/ ]+(?![\\s\\S])",
+   "input": "<b>\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9.\\-/ ]+(?![\\s\\S])",
+   "input": "\n<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9.\\-/ ]+(?![\\s\\S])",
+   "input": "<b> ",
+   "match": false
+  },
+  {
    "pattern": "^[A-Z0-9]{2,8}(?![\\s\\S])",
    "input": "ABCD",
    "match": true
@@ -6852,6 +9927,91 @@
    "match": false
   },
   {
+   "pattern": "^[A-Z0-9]{2,8}(?![\\s\\S])",
+   "input": "dlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9]{2,8}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9]{2,8}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9]{2,8}(?![\\s\\S])",
+   "input": "\ndlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9]{2,8}(?![\\s\\S])",
+   "input": "dlv-20261204-0001 ",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9]{2,8}(?![\\s\\S])",
+   "input": "dlv-٢٠٢٦١٢٠٤-٠٠٠١",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9]{2,8}(?![\\s\\S])",
+   "input": "dlv-2０2612０4-０００1",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9]{2,8}(?![\\s\\S])",
+   "input": "Open the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9]{2,8}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9]{2,8}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9]{2,8}(?![\\s\\S])",
+   "input": "\nOpen the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9]{2,8}(?![\\s\\S])",
+   "input": "Open the account, then run it once. ",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9]{2,8}(?![\\s\\S])",
+   "input": "<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9]{2,8}(?![\\s\\S])",
+   "input": "<b>\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9]{2,8}(?![\\s\\S])",
+   "input": "<b>\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9]{2,8}(?![\\s\\S])",
+   "input": "\n<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9]{2,8}(?![\\s\\S])",
+   "input": "<b> ",
+   "match": false
+  },
+  {
    "pattern": "^[A-Z0-9_]{2,32}(?![\\s\\S])",
    "input": "ABCD",
    "match": true
@@ -7537,6 +10697,91 @@
    "match": false
   },
   {
+   "pattern": "^[A-Z0-9_]{2,32}(?![\\s\\S])",
+   "input": "dlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9_]{2,32}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9_]{2,32}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9_]{2,32}(?![\\s\\S])",
+   "input": "\ndlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9_]{2,32}(?![\\s\\S])",
+   "input": "dlv-20261204-0001 ",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9_]{2,32}(?![\\s\\S])",
+   "input": "dlv-٢٠٢٦١٢٠٤-٠٠٠١",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9_]{2,32}(?![\\s\\S])",
+   "input": "dlv-2０2612０4-０００1",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9_]{2,32}(?![\\s\\S])",
+   "input": "Open the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9_]{2,32}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9_]{2,32}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9_]{2,32}(?![\\s\\S])",
+   "input": "\nOpen the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9_]{2,32}(?![\\s\\S])",
+   "input": "Open the account, then run it once. ",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9_]{2,32}(?![\\s\\S])",
+   "input": "<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9_]{2,32}(?![\\s\\S])",
+   "input": "<b>\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9_]{2,32}(?![\\s\\S])",
+   "input": "<b>\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9_]{2,32}(?![\\s\\S])",
+   "input": "\n<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z0-9_]{2,32}(?![\\s\\S])",
+   "input": "<b> ",
+   "match": false
+  },
+  {
    "pattern": "^[A-Z][A-Z0-9.]{0,9}(?![\\s\\S])",
    "input": "ABCD",
    "match": true
@@ -8222,6 +11467,91 @@
    "match": false
   },
   {
+   "pattern": "^[A-Z][A-Z0-9.]{0,9}(?![\\s\\S])",
+   "input": "dlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z][A-Z0-9.]{0,9}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z][A-Z0-9.]{0,9}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z][A-Z0-9.]{0,9}(?![\\s\\S])",
+   "input": "\ndlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z][A-Z0-9.]{0,9}(?![\\s\\S])",
+   "input": "dlv-20261204-0001 ",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z][A-Z0-9.]{0,9}(?![\\s\\S])",
+   "input": "dlv-٢٠٢٦١٢٠٤-٠٠٠١",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z][A-Z0-9.]{0,9}(?![\\s\\S])",
+   "input": "dlv-2０2612０4-０００1",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z][A-Z0-9.]{0,9}(?![\\s\\S])",
+   "input": "Open the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z][A-Z0-9.]{0,9}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z][A-Z0-9.]{0,9}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z][A-Z0-9.]{0,9}(?![\\s\\S])",
+   "input": "\nOpen the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z][A-Z0-9.]{0,9}(?![\\s\\S])",
+   "input": "Open the account, then run it once. ",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z][A-Z0-9.]{0,9}(?![\\s\\S])",
+   "input": "<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z][A-Z0-9.]{0,9}(?![\\s\\S])",
+   "input": "<b>\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z][A-Z0-9.]{0,9}(?![\\s\\S])",
+   "input": "<b>\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z][A-Z0-9.]{0,9}(?![\\s\\S])",
+   "input": "\n<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z][A-Z0-9.]{0,9}(?![\\s\\S])",
+   "input": "<b> ",
+   "match": false
+  },
+  {
    "pattern": "^[A-Z]{1,6}[0-9]{6}[CP][0-9]{8}(?![\\s\\S])",
    "input": "ABCD",
    "match": false
@@ -8907,6 +12237,91 @@
    "match": false
   },
   {
+   "pattern": "^[A-Z]{1,6}[0-9]{6}[CP][0-9]{8}(?![\\s\\S])",
+   "input": "dlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z]{1,6}[0-9]{6}[CP][0-9]{8}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z]{1,6}[0-9]{6}[CP][0-9]{8}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z]{1,6}[0-9]{6}[CP][0-9]{8}(?![\\s\\S])",
+   "input": "\ndlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z]{1,6}[0-9]{6}[CP][0-9]{8}(?![\\s\\S])",
+   "input": "dlv-20261204-0001 ",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z]{1,6}[0-9]{6}[CP][0-9]{8}(?![\\s\\S])",
+   "input": "dlv-٢٠٢٦١٢٠٤-٠٠٠١",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z]{1,6}[0-9]{6}[CP][0-9]{8}(?![\\s\\S])",
+   "input": "dlv-2０2612０4-０００1",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z]{1,6}[0-9]{6}[CP][0-9]{8}(?![\\s\\S])",
+   "input": "Open the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z]{1,6}[0-9]{6}[CP][0-9]{8}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z]{1,6}[0-9]{6}[CP][0-9]{8}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z]{1,6}[0-9]{6}[CP][0-9]{8}(?![\\s\\S])",
+   "input": "\nOpen the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z]{1,6}[0-9]{6}[CP][0-9]{8}(?![\\s\\S])",
+   "input": "Open the account, then run it once. ",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z]{1,6}[0-9]{6}[CP][0-9]{8}(?![\\s\\S])",
+   "input": "<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z]{1,6}[0-9]{6}[CP][0-9]{8}(?![\\s\\S])",
+   "input": "<b>\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z]{1,6}[0-9]{6}[CP][0-9]{8}(?![\\s\\S])",
+   "input": "<b>\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z]{1,6}[0-9]{6}[CP][0-9]{8}(?![\\s\\S])",
+   "input": "\n<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z]{1,6}[0-9]{6}[CP][0-9]{8}(?![\\s\\S])",
+   "input": "<b> ",
+   "match": false
+  },
+  {
    "pattern": "^[A-Z]{3}(?![\\s\\S])",
    "input": "ABCD",
    "match": false
@@ -9592,6 +13007,91 @@
    "match": false
   },
   {
+   "pattern": "^[A-Z]{3}(?![\\s\\S])",
+   "input": "dlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z]{3}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z]{3}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z]{3}(?![\\s\\S])",
+   "input": "\ndlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z]{3}(?![\\s\\S])",
+   "input": "dlv-20261204-0001 ",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z]{3}(?![\\s\\S])",
+   "input": "dlv-٢٠٢٦١٢٠٤-٠٠٠١",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z]{3}(?![\\s\\S])",
+   "input": "dlv-2０2612０4-０００1",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z]{3}(?![\\s\\S])",
+   "input": "Open the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z]{3}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z]{3}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z]{3}(?![\\s\\S])",
+   "input": "\nOpen the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z]{3}(?![\\s\\S])",
+   "input": "Open the account, then run it once. ",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z]{3}(?![\\s\\S])",
+   "input": "<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z]{3}(?![\\s\\S])",
+   "input": "<b>\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z]{3}(?![\\s\\S])",
+   "input": "<b>\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z]{3}(?![\\s\\S])",
+   "input": "\n<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Z]{3}(?![\\s\\S])",
+   "input": "<b> ",
+   "match": false
+  },
+  {
    "pattern": "^[A-Za-z0-9-]{1,64}(?![\\s\\S])",
    "input": "ABCD",
    "match": true
@@ -10277,6 +13777,91 @@
    "match": false
   },
   {
+   "pattern": "^[A-Za-z0-9-]{1,64}(?![\\s\\S])",
+   "input": "dlv-20261204-0001",
+   "match": true
+  },
+  {
+   "pattern": "^[A-Za-z0-9-]{1,64}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9-]{1,64}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9-]{1,64}(?![\\s\\S])",
+   "input": "\ndlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9-]{1,64}(?![\\s\\S])",
+   "input": "dlv-20261204-0001 ",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9-]{1,64}(?![\\s\\S])",
+   "input": "dlv-٢٠٢٦١٢٠٤-٠٠٠١",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9-]{1,64}(?![\\s\\S])",
+   "input": "dlv-2０2612０4-０００1",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9-]{1,64}(?![\\s\\S])",
+   "input": "Open the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9-]{1,64}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9-]{1,64}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9-]{1,64}(?![\\s\\S])",
+   "input": "\nOpen the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9-]{1,64}(?![\\s\\S])",
+   "input": "Open the account, then run it once. ",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9-]{1,64}(?![\\s\\S])",
+   "input": "<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9-]{1,64}(?![\\s\\S])",
+   "input": "<b>\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9-]{1,64}(?![\\s\\S])",
+   "input": "<b>\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9-]{1,64}(?![\\s\\S])",
+   "input": "\n<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9-]{1,64}(?![\\s\\S])",
+   "input": "<b> ",
+   "match": false
+  },
+  {
    "pattern": "^[A-Za-z0-9_-]{1,40}(?![\\s\\S])",
    "input": "ABCD",
    "match": true
@@ -10962,6 +14547,91 @@
    "match": false
   },
   {
+   "pattern": "^[A-Za-z0-9_-]{1,40}(?![\\s\\S])",
+   "input": "dlv-20261204-0001",
+   "match": true
+  },
+  {
+   "pattern": "^[A-Za-z0-9_-]{1,40}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9_-]{1,40}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9_-]{1,40}(?![\\s\\S])",
+   "input": "\ndlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9_-]{1,40}(?![\\s\\S])",
+   "input": "dlv-20261204-0001 ",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9_-]{1,40}(?![\\s\\S])",
+   "input": "dlv-٢٠٢٦١٢٠٤-٠٠٠١",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9_-]{1,40}(?![\\s\\S])",
+   "input": "dlv-2０2612０4-０００1",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9_-]{1,40}(?![\\s\\S])",
+   "input": "Open the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9_-]{1,40}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9_-]{1,40}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9_-]{1,40}(?![\\s\\S])",
+   "input": "\nOpen the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9_-]{1,40}(?![\\s\\S])",
+   "input": "Open the account, then run it once. ",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9_-]{1,40}(?![\\s\\S])",
+   "input": "<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9_-]{1,40}(?![\\s\\S])",
+   "input": "<b>\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9_-]{1,40}(?![\\s\\S])",
+   "input": "<b>\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9_-]{1,40}(?![\\s\\S])",
+   "input": "\n<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9_-]{1,40}(?![\\s\\S])",
+   "input": "<b> ",
+   "match": false
+  },
+  {
    "pattern": "^[A-Za-z0-9_]{1,40}(?![\\s\\S])",
    "input": "ABCD",
    "match": true
@@ -11647,6 +15317,91 @@
    "match": false
   },
   {
+   "pattern": "^[A-Za-z0-9_]{1,40}(?![\\s\\S])",
+   "input": "dlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9_]{1,40}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9_]{1,40}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9_]{1,40}(?![\\s\\S])",
+   "input": "\ndlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9_]{1,40}(?![\\s\\S])",
+   "input": "dlv-20261204-0001 ",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9_]{1,40}(?![\\s\\S])",
+   "input": "dlv-٢٠٢٦١٢٠٤-٠٠٠١",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9_]{1,40}(?![\\s\\S])",
+   "input": "dlv-2０2612０4-０００1",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9_]{1,40}(?![\\s\\S])",
+   "input": "Open the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9_]{1,40}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9_]{1,40}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9_]{1,40}(?![\\s\\S])",
+   "input": "\nOpen the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9_]{1,40}(?![\\s\\S])",
+   "input": "Open the account, then run it once. ",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9_]{1,40}(?![\\s\\S])",
+   "input": "<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9_]{1,40}(?![\\s\\S])",
+   "input": "<b>\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9_]{1,40}(?![\\s\\S])",
+   "input": "<b>\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9_]{1,40}(?![\\s\\S])",
+   "input": "\n<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[A-Za-z0-9_]{1,40}(?![\\s\\S])",
+   "input": "<b> ",
+   "match": false
+  },
+  {
    "pattern": "^[a-z][a-z0-9-]{1,39}(?![\\s\\S])",
    "input": "ABCD",
    "match": false
@@ -12332,6 +16087,91 @@
    "match": false
   },
   {
+   "pattern": "^[a-z][a-z0-9-]{1,39}(?![\\s\\S])",
+   "input": "dlv-20261204-0001",
+   "match": true
+  },
+  {
+   "pattern": "^[a-z][a-z0-9-]{1,39}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9-]{1,39}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9-]{1,39}(?![\\s\\S])",
+   "input": "\ndlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9-]{1,39}(?![\\s\\S])",
+   "input": "dlv-20261204-0001 ",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9-]{1,39}(?![\\s\\S])",
+   "input": "dlv-٢٠٢٦١٢٠٤-٠٠٠١",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9-]{1,39}(?![\\s\\S])",
+   "input": "dlv-2０2612０4-０００1",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9-]{1,39}(?![\\s\\S])",
+   "input": "Open the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9-]{1,39}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9-]{1,39}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9-]{1,39}(?![\\s\\S])",
+   "input": "\nOpen the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9-]{1,39}(?![\\s\\S])",
+   "input": "Open the account, then run it once. ",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9-]{1,39}(?![\\s\\S])",
+   "input": "<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9-]{1,39}(?![\\s\\S])",
+   "input": "<b>\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9-]{1,39}(?![\\s\\S])",
+   "input": "<b>\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9-]{1,39}(?![\\s\\S])",
+   "input": "\n<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9-]{1,39}(?![\\s\\S])",
+   "input": "<b> ",
+   "match": false
+  },
+  {
    "pattern": "^[a-z][a-z0-9_.-]{1,31}(?![\\s\\S])",
    "input": "ABCD",
    "match": false
@@ -13017,6 +16857,91 @@
    "match": false
   },
   {
+   "pattern": "^[a-z][a-z0-9_.-]{1,31}(?![\\s\\S])",
+   "input": "dlv-20261204-0001",
+   "match": true
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_.-]{1,31}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_.-]{1,31}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_.-]{1,31}(?![\\s\\S])",
+   "input": "\ndlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_.-]{1,31}(?![\\s\\S])",
+   "input": "dlv-20261204-0001 ",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_.-]{1,31}(?![\\s\\S])",
+   "input": "dlv-٢٠٢٦١٢٠٤-٠٠٠١",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_.-]{1,31}(?![\\s\\S])",
+   "input": "dlv-2０2612０4-０００1",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_.-]{1,31}(?![\\s\\S])",
+   "input": "Open the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_.-]{1,31}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_.-]{1,31}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_.-]{1,31}(?![\\s\\S])",
+   "input": "\nOpen the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_.-]{1,31}(?![\\s\\S])",
+   "input": "Open the account, then run it once. ",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_.-]{1,31}(?![\\s\\S])",
+   "input": "<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_.-]{1,31}(?![\\s\\S])",
+   "input": "<b>\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_.-]{1,31}(?![\\s\\S])",
+   "input": "<b>\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_.-]{1,31}(?![\\s\\S])",
+   "input": "\n<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_.-]{1,31}(?![\\s\\S])",
+   "input": "<b> ",
+   "match": false
+  },
+  {
    "pattern": "^[a-z][a-z0-9_.-]{1,63}(?![\\s\\S])",
    "input": "ABCD",
    "match": false
@@ -13702,6 +17627,91 @@
    "match": false
   },
   {
+   "pattern": "^[a-z][a-z0-9_.-]{1,63}(?![\\s\\S])",
+   "input": "dlv-20261204-0001",
+   "match": true
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_.-]{1,63}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_.-]{1,63}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_.-]{1,63}(?![\\s\\S])",
+   "input": "\ndlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_.-]{1,63}(?![\\s\\S])",
+   "input": "dlv-20261204-0001 ",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_.-]{1,63}(?![\\s\\S])",
+   "input": "dlv-٢٠٢٦١٢٠٤-٠٠٠١",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_.-]{1,63}(?![\\s\\S])",
+   "input": "dlv-2０2612０4-０００1",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_.-]{1,63}(?![\\s\\S])",
+   "input": "Open the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_.-]{1,63}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_.-]{1,63}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_.-]{1,63}(?![\\s\\S])",
+   "input": "\nOpen the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_.-]{1,63}(?![\\s\\S])",
+   "input": "Open the account, then run it once. ",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_.-]{1,63}(?![\\s\\S])",
+   "input": "<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_.-]{1,63}(?![\\s\\S])",
+   "input": "<b>\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_.-]{1,63}(?![\\s\\S])",
+   "input": "<b>\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_.-]{1,63}(?![\\s\\S])",
+   "input": "\n<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_.-]{1,63}(?![\\s\\S])",
+   "input": "<b> ",
+   "match": false
+  },
+  {
    "pattern": "^[a-z][a-z0-9_]{1,23}(?![\\s\\S])",
    "input": "ABCD",
    "match": false
@@ -14387,6 +18397,91 @@
    "match": false
   },
   {
+   "pattern": "^[a-z][a-z0-9_]{1,23}(?![\\s\\S])",
+   "input": "dlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_]{1,23}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_]{1,23}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_]{1,23}(?![\\s\\S])",
+   "input": "\ndlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_]{1,23}(?![\\s\\S])",
+   "input": "dlv-20261204-0001 ",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_]{1,23}(?![\\s\\S])",
+   "input": "dlv-٢٠٢٦١٢٠٤-٠٠٠١",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_]{1,23}(?![\\s\\S])",
+   "input": "dlv-2０2612０4-０００1",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_]{1,23}(?![\\s\\S])",
+   "input": "Open the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_]{1,23}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_]{1,23}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_]{1,23}(?![\\s\\S])",
+   "input": "\nOpen the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_]{1,23}(?![\\s\\S])",
+   "input": "Open the account, then run it once. ",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_]{1,23}(?![\\s\\S])",
+   "input": "<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_]{1,23}(?![\\s\\S])",
+   "input": "<b>\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_]{1,23}(?![\\s\\S])",
+   "input": "<b>\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_]{1,23}(?![\\s\\S])",
+   "input": "\n<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_]{1,23}(?![\\s\\S])",
+   "input": "<b> ",
+   "match": false
+  },
+  {
    "pattern": "^[a-z][a-z0-9_]{1,39}(?![\\s\\S])",
    "input": "ABCD",
    "match": false
@@ -15072,6 +19167,91 @@
    "match": false
   },
   {
+   "pattern": "^[a-z][a-z0-9_]{1,39}(?![\\s\\S])",
+   "input": "dlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_]{1,39}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_]{1,39}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_]{1,39}(?![\\s\\S])",
+   "input": "\ndlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_]{1,39}(?![\\s\\S])",
+   "input": "dlv-20261204-0001 ",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_]{1,39}(?![\\s\\S])",
+   "input": "dlv-٢٠٢٦١٢٠٤-٠٠٠١",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_]{1,39}(?![\\s\\S])",
+   "input": "dlv-2０2612０4-０００1",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_]{1,39}(?![\\s\\S])",
+   "input": "Open the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_]{1,39}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_]{1,39}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_]{1,39}(?![\\s\\S])",
+   "input": "\nOpen the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_]{1,39}(?![\\s\\S])",
+   "input": "Open the account, then run it once. ",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_]{1,39}(?![\\s\\S])",
+   "input": "<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_]{1,39}(?![\\s\\S])",
+   "input": "<b>\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_]{1,39}(?![\\s\\S])",
+   "input": "<b>\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_]{1,39}(?![\\s\\S])",
+   "input": "\n<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z][a-z0-9_]{1,39}(?![\\s\\S])",
+   "input": "<b> ",
+   "match": false
+  },
+  {
    "pattern": "^[a-z]{1,12}(?![\\s\\S])",
    "input": "ABCD",
    "match": false
@@ -15757,6 +19937,91 @@
    "match": false
   },
   {
+   "pattern": "^[a-z]{1,12}(?![\\s\\S])",
+   "input": "dlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z]{1,12}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z]{1,12}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z]{1,12}(?![\\s\\S])",
+   "input": "\ndlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z]{1,12}(?![\\s\\S])",
+   "input": "dlv-20261204-0001 ",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z]{1,12}(?![\\s\\S])",
+   "input": "dlv-٢٠٢٦١٢٠٤-٠٠٠١",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z]{1,12}(?![\\s\\S])",
+   "input": "dlv-2０2612０4-０００1",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z]{1,12}(?![\\s\\S])",
+   "input": "Open the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z]{1,12}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z]{1,12}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z]{1,12}(?![\\s\\S])",
+   "input": "\nOpen the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z]{1,12}(?![\\s\\S])",
+   "input": "Open the account, then run it once. ",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z]{1,12}(?![\\s\\S])",
+   "input": "<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z]{1,12}(?![\\s\\S])",
+   "input": "<b>\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z]{1,12}(?![\\s\\S])",
+   "input": "<b>\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z]{1,12}(?![\\s\\S])",
+   "input": "\n<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z]{1,12}(?![\\s\\S])",
+   "input": "<b> ",
+   "match": false
+  },
+  {
    "pattern": "^[a-z_]{1,32}(?![\\s\\S])",
    "input": "ABCD",
    "match": false
@@ -16442,6 +20707,861 @@
    "match": false
   },
   {
+   "pattern": "^[a-z_]{1,32}(?![\\s\\S])",
+   "input": "dlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z_]{1,32}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z_]{1,32}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z_]{1,32}(?![\\s\\S])",
+   "input": "\ndlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z_]{1,32}(?![\\s\\S])",
+   "input": "dlv-20261204-0001 ",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z_]{1,32}(?![\\s\\S])",
+   "input": "dlv-٢٠٢٦١٢٠٤-٠٠٠١",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z_]{1,32}(?![\\s\\S])",
+   "input": "dlv-2０2612０4-０００1",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z_]{1,32}(?![\\s\\S])",
+   "input": "Open the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z_]{1,32}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z_]{1,32}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z_]{1,32}(?![\\s\\S])",
+   "input": "\nOpen the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z_]{1,32}(?![\\s\\S])",
+   "input": "Open the account, then run it once. ",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z_]{1,32}(?![\\s\\S])",
+   "input": "<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z_]{1,32}(?![\\s\\S])",
+   "input": "<b>\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z_]{1,32}(?![\\s\\S])",
+   "input": "<b>\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z_]{1,32}(?![\\s\\S])",
+   "input": "\n<b>",
+   "match": false
+  },
+  {
+   "pattern": "^[a-z_]{1,32}(?![\\s\\S])",
+   "input": "<b> ",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "ABCD",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "ABCD\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "ABCD\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "\nABCD",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "ABCD ",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "BRK.B",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "BRK.B\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "BRK.B\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "\nBRK.B",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "BRK.B ",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "ABCD261218C00200000",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "ABCD261218C00200000\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "ABCD261218C00200000\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "\nABCD261218C00200000",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "ABCD261218C00200000 ",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "ABCD٢٦١٢١٨C٠٠٢٠٠٠٠٠",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "ABCD261218C００2０００００",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "live-main",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "live-main\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "live-main\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "\nlive-main",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "live-main ",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "gap_hunter",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "gap_hunter\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "gap_hunter\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "\ngap_hunter",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "gap_hunter ",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "owner",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "owner\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "owner\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "\nowner",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "owner ",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "gateway-1",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "gateway-1\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "gateway-1\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "\ngateway-1",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "gateway-1 ",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "gateway-١",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "GAP_BREAK",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "GAP_BREAK\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "GAP_BREAK\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "\nGAP_BREAK",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "GAP_BREAK ",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "qd-gap_hunter-20261201-382194b3c98d5565",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "qd-gap_hunter-20261201-382194b3c98d5565\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "qd-gap_hunter-20261201-382194b3c98d5565\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "\nqd-gap_hunter-20261201-382194b3c98d5565",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "qd-gap_hunter-20261201-382194b3c98d5565 ",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "qd-gap_hunter-٢٠٢٦١٢٠١-٣٨٢١٩٤b٣c٩٨d٥٥٦٥",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "qd-gap_hunter-2０2612０1-382194b3c98d5565",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "qd-gap_hunter-20261201-382194b3c98d5565-e0",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "qd-gap_hunter-20261201-382194b3c98d5565-e0\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "qd-gap_hunter-20261201-382194b3c98d5565-e0\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "\nqd-gap_hunter-20261201-382194b3c98d5565-e0",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "qd-gap_hunter-20261201-382194b3c98d5565-e0 ",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "qd-gap_hunter-٢٠٢٦١٢٠١-٣٨٢١٩٤b٣c٩٨d٥٥٦٥-e٠",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "qd-gap_hunter-2０2612０1-382194b3c98d5565-e０",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "2026-12-01",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "2026-12-01\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "2026-12-01\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "\n2026-12-01",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "2026-12-01 ",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "٢٠٢٦-١٢-٠١",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "2０26-12-０1",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "2026-12-01T14:31:01Z",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "2026-12-01T14:31:01Z\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "2026-12-01T14:31:01Z\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "\n2026-12-01T14:31:01Z",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "2026-12-01T14:31:01Z ",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "٢٠٢٦-١٢-٠١T١٤:٣١:٠١Z",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "2０26-12-０1T14:31:０1Z",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "2026-12-01T14:31:01.123+00:00",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "2026-12-01T14:31:01.123+00:00\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "2026-12-01T14:31:01.123+00:00\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "\n2026-12-01T14:31:01.123+00:00",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "2026-12-01T14:31:01.123+00:00 ",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "٢٠٢٦-١٢-٠١T١٤:٣١:٠١.١٢٣+٠٠:٠٠",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "2０26-12-０1T14:31:０1.123+００:００",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "09:30",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "09:30\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "09:30\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "\n09:30",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "09:30 ",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "٠٩:٣٠",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "０9:3０",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "9:30",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "9:30\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "9:30\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "\n9:30",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "9:30 ",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "٩:٣٠",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "9:3０",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "0.1.0",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "0.1.0\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "0.1.0\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "\n0.1.0",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "0.1.0 ",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "٠.١.٠",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "０.1.０",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "a1b2c3d",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "a1b2c3d\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "a1b2c3d\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "\na1b2c3d",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "a1b2c3d ",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "a١b٢c٣d",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "USD",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "USD\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "USD\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "\nUSD",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "USD ",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "filled",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "filled\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "filled\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "\nfilled",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "filled ",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "https://claude.ai/x",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "https://claude.ai/x\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "https://claude.ai/x\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "\nhttps://claude.ai/x",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "https://claude.ai/x ",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "b1c2d3e4-0000",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "b1c2d3e4-0000\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "b1c2d3e4-0000\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "\nb1c2d3e4-0000",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "b1c2d3e4-0000 ",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "b١c٢d٣e٤-٠٠٠٠",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "b1c2d3e4-００００",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA ",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "\nffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff ",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "dlv-20261204-0001",
+   "match": true
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "\ndlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "dlv-20261204-0001 ",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "dlv-٢٠٢٦١٢٠٤-٠٠٠١",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "dlv-2０2612０4-０００1",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "Open the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "\nOpen the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "Open the account, then run it once. ",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "<b>",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "<b>\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "<b>\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "\n<b>",
+   "match": false
+  },
+  {
+   "pattern": "^dlv-[0-9]{8}-[0-9]{4}(?![\\s\\S])",
+   "input": "<b> ",
+   "match": false
+  },
+  {
    "pattern": "^https://claude\\.ai/",
    "input": "ABCD",
    "match": false
@@ -17127,6 +22247,91 @@
    "match": false
   },
   {
+   "pattern": "^https://claude\\.ai/",
+   "input": "dlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^https://claude\\.ai/",
+   "input": "dlv-20261204-0001\n",
+   "match": false
+  },
+  {
+   "pattern": "^https://claude\\.ai/",
+   "input": "dlv-20261204-0001\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^https://claude\\.ai/",
+   "input": "\ndlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^https://claude\\.ai/",
+   "input": "dlv-20261204-0001 ",
+   "match": false
+  },
+  {
+   "pattern": "^https://claude\\.ai/",
+   "input": "dlv-٢٠٢٦١٢٠٤-٠٠٠١",
+   "match": false
+  },
+  {
+   "pattern": "^https://claude\\.ai/",
+   "input": "dlv-2０2612０4-０００1",
+   "match": false
+  },
+  {
+   "pattern": "^https://claude\\.ai/",
+   "input": "Open the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^https://claude\\.ai/",
+   "input": "Open the account, then run it once.\n",
+   "match": false
+  },
+  {
+   "pattern": "^https://claude\\.ai/",
+   "input": "Open the account, then run it once.\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^https://claude\\.ai/",
+   "input": "\nOpen the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^https://claude\\.ai/",
+   "input": "Open the account, then run it once. ",
+   "match": false
+  },
+  {
+   "pattern": "^https://claude\\.ai/",
+   "input": "<b>",
+   "match": false
+  },
+  {
+   "pattern": "^https://claude\\.ai/",
+   "input": "<b>\n",
+   "match": false
+  },
+  {
+   "pattern": "^https://claude\\.ai/",
+   "input": "<b>\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^https://claude\\.ai/",
+   "input": "\n<b>",
+   "match": false
+  },
+  {
+   "pattern": "^https://claude\\.ai/",
+   "input": "<b> ",
+   "match": false
+  },
+  {
    "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}(?![\\s\\S])",
    "input": "ABCD",
    "match": false
@@ -17812,6 +23017,91 @@
    "match": false
   },
   {
+   "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}(?![\\s\\S])",
+   "input": "dlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\n",
+   "match": false
+  },
+  {
+   "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}(?![\\s\\S])",
+   "input": "\ndlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}(?![\\s\\S])",
+   "input": "dlv-20261204-0001 ",
+   "match": false
+  },
+  {
+   "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}(?![\\s\\S])",
+   "input": "dlv-٢٠٢٦١٢٠٤-٠٠٠١",
+   "match": false
+  },
+  {
+   "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}(?![\\s\\S])",
+   "input": "dlv-2０2612０4-０００1",
+   "match": false
+  },
+  {
+   "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}(?![\\s\\S])",
+   "input": "Open the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\n",
+   "match": false
+  },
+  {
+   "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}(?![\\s\\S])",
+   "input": "\nOpen the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}(?![\\s\\S])",
+   "input": "Open the account, then run it once. ",
+   "match": false
+  },
+  {
+   "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}(?![\\s\\S])",
+   "input": "<b>",
+   "match": false
+  },
+  {
+   "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}(?![\\s\\S])",
+   "input": "<b>\n",
+   "match": false
+  },
+  {
+   "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}(?![\\s\\S])",
+   "input": "<b>\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}(?![\\s\\S])",
+   "input": "\n<b>",
+   "match": false
+  },
+  {
+   "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}(?![\\s\\S])",
+   "input": "<b> ",
+   "match": false
+  },
+  {
    "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}-[epxf][0-9]{1,3}(?![\\s\\S])",
    "input": "ABCD",
    "match": false
@@ -18494,6 +23784,91 @@
   {
    "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}-[epxf][0-9]{1,3}(?![\\s\\S])",
    "input": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff ",
+   "match": false
+  },
+  {
+   "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}-[epxf][0-9]{1,3}(?![\\s\\S])",
+   "input": "dlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}-[epxf][0-9]{1,3}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\n",
+   "match": false
+  },
+  {
+   "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}-[epxf][0-9]{1,3}(?![\\s\\S])",
+   "input": "dlv-20261204-0001\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}-[epxf][0-9]{1,3}(?![\\s\\S])",
+   "input": "\ndlv-20261204-0001",
+   "match": false
+  },
+  {
+   "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}-[epxf][0-9]{1,3}(?![\\s\\S])",
+   "input": "dlv-20261204-0001 ",
+   "match": false
+  },
+  {
+   "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}-[epxf][0-9]{1,3}(?![\\s\\S])",
+   "input": "dlv-٢٠٢٦١٢٠٤-٠٠٠١",
+   "match": false
+  },
+  {
+   "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}-[epxf][0-9]{1,3}(?![\\s\\S])",
+   "input": "dlv-2０2612０4-０００1",
+   "match": false
+  },
+  {
+   "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}-[epxf][0-9]{1,3}(?![\\s\\S])",
+   "input": "Open the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}-[epxf][0-9]{1,3}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\n",
+   "match": false
+  },
+  {
+   "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}-[epxf][0-9]{1,3}(?![\\s\\S])",
+   "input": "Open the account, then run it once.\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}-[epxf][0-9]{1,3}(?![\\s\\S])",
+   "input": "\nOpen the account, then run it once.",
+   "match": false
+  },
+  {
+   "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}-[epxf][0-9]{1,3}(?![\\s\\S])",
+   "input": "Open the account, then run it once. ",
+   "match": false
+  },
+  {
+   "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}-[epxf][0-9]{1,3}(?![\\s\\S])",
+   "input": "<b>",
+   "match": false
+  },
+  {
+   "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}-[epxf][0-9]{1,3}(?![\\s\\S])",
+   "input": "<b>\n",
+   "match": false
+  },
+  {
+   "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}-[epxf][0-9]{1,3}(?![\\s\\S])",
+   "input": "<b>\r\n",
+   "match": false
+  },
+  {
+   "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}-[epxf][0-9]{1,3}(?![\\s\\S])",
+   "input": "\n<b>",
+   "match": false
+  },
+  {
+   "pattern": "^qd-[a-z][a-z0-9_]{1,23}-[0-9]{8}-[0-9a-f]{16}-[epxf][0-9]{1,3}(?![\\s\\S])",
+   "input": "<b> ",
    "match": false
   }
  ]
