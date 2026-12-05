@@ -4,4 +4,4 @@ Nothing here talks to a broker. It holds the checks that decide whether anything
 account allow and deny lists, kill files, the journal, the clock and calendar, and the contracts.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

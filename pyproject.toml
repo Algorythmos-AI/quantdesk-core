@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "quantdesk-core"
-version = "0.1.0"
+version = "0.2.0"
 description = "QuantDesk shared safety library: arming, ids, hash-chained ledger, NY clock and calendar, config, kill, alerts, publish, contracts."
 readme = "README.md"
 license = { file = "LICENSE" }

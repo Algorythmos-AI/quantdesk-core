@@ -17,7 +17,7 @@ from quantdesk_core.ids import intent_id_for
 from tests.unit.helpers import arm_doc, intent_doc
 
 DIR = Path(__file__).resolve().parents[2] / "contracts"
-OWN = ("control", "health", "intent", "order_event", "snapshot")
+OWN = ("calendar", "control", "health", "intent", "order_event", "readiness", "snapshot")
 INGEST = {
     "ingest_radar": "stocksdelta/radar",
     "ingest_options_edition": "stocksdelta/options",
@@ -492,3 +492,255 @@ def test_r8_the_validator_layer_itself_is_ascii_and_strict_at_the_end() -> None:
     assert contracts.compile_pattern(r"^a\$").search("a$")
     v = contracts._Validator({"type": "string", "pattern": r"^\d+$"})
     assert v.is_valid("12") and not v.is_valid("12\n") and not v.is_valid("١٢")
+
+
+# ---- the desk feed: optional snapshot fields, readiness and calendar (0.2.0) -----------------------------------------
+
+
+def _snapshot_v010() -> dict[str, Any]:
+    """A snapshot exactly as 0.1.0 producers send it: none of the 0.2.0 optional fields."""
+    return {
+        "schema": "quantdesk/snapshot@1",
+        "as_of": "2026-12-04T15:00:00+00:00",
+        "account_ref": "live-main",
+        "armed": False,
+        "arm_expires_at": None,
+        "kill_state": 1,
+        "engines": [
+            {
+                "engine": "options_clone",
+                "armed": False,
+                "kill_state": 1,
+                "budget_usd": 125,
+                "used_usd": 0,
+                "left_usd": 125,
+                "latches": [],
+                "positions": [
+                    {
+                        "asset_class": "option",
+                        "symbol": "ABCD",
+                        "occ": "ABCD261218C00200000",
+                        "qty": 1,
+                        "avg_price": 1.2,
+                        "protected_at_broker": True,
+                        "stop_order_ids": ["b1c2"],
+                    }
+                ],
+                "working_orders": [],
+                "health": {"status": "ok", "codes": []},
+                "slo": {
+                    "order_ack_p95_ms": None,
+                    "journal_lag_ms": None,
+                    "quote_age_ms": None,
+                    "heartbeat_age_s": None,
+                },
+            }
+        ],
+    }
+
+
+def _delivery(**over: Any) -> dict[str, Any]:
+    d: dict[str, Any] = {
+        "id": "dlv-20261204-0001",
+        "symbol_ref_only": False,
+        "qty": 100,
+        "kind": "exercise",
+        "date": "2026-12-04",
+        "closed": False,
+    }
+    d.update(over)
+    return d
+
+
+def test_snapshot_additions_are_optional_so_every_v010_document_still_validates() -> None:
+    """The 0.2.0 fields are additive and optional, so the const stays quantdesk/snapshot@1: a reader on 0.2.0
+    accepts every 0.1.0 document. The reverse does not hold (objects are closed), so readers deploy first."""
+    assert contracts.errors("snapshot", _snapshot_v010()) == []
+    s = contracts.schema("snapshot")
+    assert s["properties"]["schema"]["const"] == "quantdesk/snapshot@1"
+    assert {"gross_usd", "broker_position_count", "deliveries"}.isdisjoint(s["required"])
+    assert {"entries_off_codes", "disarmed_codes"}.isdisjoint(s["$defs"]["engine_state"]["required"])
+    assert {"mark_price", "mark_at"}.isdisjoint(s["$defs"]["position"]["required"])
+
+
+def test_snapshot_with_every_addition() -> None:
+    snap = _snapshot_v010()
+    snap.update(
+        gross_usd=120.0,
+        broker_position_count=1,
+        deliveries=[_delivery(), _delivery(id="dlv-20261204-0002", qty=-100, kind=None, closed=True)],
+    )
+    e = snap["engines"][0]
+    e.update(entries_off_codes=["KILL_1", "NOT_ARMED"], disarmed_codes=["RECONCILE_MISMATCH"])
+    e["positions"][0].update(mark_price=1.35, mark_at="2026-12-04T14:59:58Z")
+    assert contracts.errors("snapshot", snap) == []
+    e["positions"][0].update(mark_price=0, mark_at="2026-12-04T14:59:58Z")  # a worthless option is marked, not refused
+    assert contracts.errors("snapshot", snap) == []
+    e["positions"][0].update(mark_price=None, mark_at=None)
+    assert contracts.errors("snapshot", snap) == []
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"gross_usd": -1},
+        {"broker_position_count": 1.5},
+        {"broker_position_count": -1},
+        {"deliveries": [_delivery(symbol="ABCD")]},
+        {"deliveries": [_delivery(symbol_ref="ABCD")]},
+        {"deliveries": [_delivery(symbol_ref_only=True)]},
+        {"deliveries": [_delivery(id="ABCD")]},
+        {"deliveries": [_delivery(id="dlv-20261204-0001\n")]},
+        {"deliveries": [_delivery(id="dlv-2026124-0001")]},
+        {"deliveries": [_delivery(kind="expiry")]},
+        {"deliveries": [_delivery(qty=1.5)]},
+        {"deliveries": [_delivery(date="2026-12-04T00:00:00Z")]},
+        {"deliveries": [_delivery(closed=None)]},
+    ],
+)
+def test_snapshot_additions_reject(bad: dict[str, Any]) -> None:
+    assert contracts.errors("snapshot", {**_snapshot_v010(), **bad}) != []
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"entries_off_codes": ["not a code"]},
+        {"disarmed_codes": ["X"]},
+        {"entries_off_codes": ["A1"] * 33},
+    ],
+)
+def test_engine_code_lists_are_reason_codes(over: dict[str, Any]) -> None:
+    snap = _snapshot_v010()
+    snap["engines"][0].update(over)
+    assert contracts.errors("snapshot", snap) != []
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"mark_price": -0.01},
+        {"mark_price": "1.2"},
+        {"mark_at": "2026-12-04 14:59:58"},
+        {"mark_at": "2026-12-04T14:59:58"},
+    ],
+)
+def test_position_mark_rejects(over: dict[str, Any]) -> None:
+    snap = _snapshot_v010()
+    snap["engines"][0]["positions"][0].update(over)
+    assert contracts.errors("snapshot", snap) != []
+
+
+def test_a_delivery_never_carries_a_symbol() -> None:
+    d = contracts.schema("snapshot")["$defs"]["delivery"]
+    assert d["additionalProperties"] is False
+    assert not {"symbol", "occ", "underlying", "symbol_ref"} & d["properties"].keys()
+    assert d["properties"]["symbol_ref_only"] == {**d["properties"]["symbol_ref_only"], "const": False}
+
+
+def _readiness() -> dict[str, Any]:
+    return {
+        "schema": "quantdesk/readiness@1",
+        "as_of": "2026-12-05",
+        "capital_usd": 500,
+        "first_engine": "options_clone",
+        "phases": [
+            {
+                "id": "P2",
+                "name": "Market data",
+                "status": "not_started",
+                "owner": "agents",
+                "next": "Call the quote routes from inside the network; then five sessions.",
+                "evidence": None,
+                "date": None,
+            }
+        ],
+        "checklist": [
+            {
+                "id": "reconcile_dry_run",
+                "item": "End-of-day reconciliation green on a dry run.",
+                "status": "partial",
+                "owner": "owner",
+                "next": "Fund the account, then run it once.",
+                "evidence": "quantdesk-infra docs/runbooks/p1-record.md",
+                "date": "2026-12-05",
+            }
+        ],
+    }
+
+
+def test_readiness_example() -> None:
+    assert contracts.errors("readiness", _readiness()) == []
+    assert contracts.errors("readiness", {**_readiness(), "capital_usd": None, "first_engine": None}) == []
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda d: d.update(schema="quantdesk/readiness@2"),
+        lambda d: d.update(as_of="2026-12-05T00:00:00Z"),
+        lambda d: d.update(first_engine="Options Clone"),
+        lambda d: d.update(extra=1),
+        lambda d: d["phases"][0].update(status="blocked"),
+        lambda d: d["checklist"][0].update(status="ticked"),
+        lambda d: d["checklist"][0].update(item="<script>x</script>"),
+        lambda d: d["checklist"][0].update(next="two\nlines"),
+        lambda d: d["checklist"][0].update(next="x" * 301),
+        lambda d: d["checklist"][0].update(owner=""),
+        lambda d: d["phases"][0].update(name="n" * 61),
+        lambda d: d["phases"][0].pop("evidence"),
+        lambda d: d["phases"][0].update(note="free text"),
+        lambda d: d.update(checklist=[d["checklist"][0]] * 65),
+    ],
+)
+def test_readiness_rejects(change: Any) -> None:
+    d = _readiness()
+    change(d)
+    assert contracts.errors("readiness", d) != []
+
+
+def _calendar() -> dict[str, Any]:
+    return {
+        "schema": "quantdesk/calendar@1",
+        "as_of": "2026-11-30T10:00:00+00:00",
+        "from": "2026-12-24",
+        "to": "2026-12-25",
+        "days": [
+            {
+                "date": "2026-12-24",
+                "open": "2026-12-24T09:30:00-05:00",
+                "close": "2026-12-24T13:00:00-05:00",
+                "half_day": True,
+            },
+            {"date": "2026-12-25", "open": None, "close": None, "half_day": False},
+        ],
+    }
+
+
+def test_calendar_example() -> None:
+    assert contracts.errors("calendar", _calendar()) == []
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda d: d.update(schema="quantdesk/calendar@2"),
+        lambda d: d.update(**{"from": "2026-12-24T00:00:00Z"}),
+        lambda d: d["days"][0].update(open="09:30"),
+        lambda d: d["days"][0].update(close="2026-12-24T13:00:00"),
+        lambda d: d["days"][0].pop("half_day"),
+        lambda d: d["days"][0].update(note="Christmas Eve"),
+        lambda d: d.update(days=[d["days"][1]] * 401),
+    ],
+)
+def test_calendar_rejects(change: Any) -> None:
+    d = _calendar()
+    change(d)
+    assert contracts.errors("calendar", d) != []
+
+
+def test_new_contracts_ship_in_the_bundle_and_the_lock() -> None:
+    lock = json.loads((DIR / "contracts.lock.json").read_text())
+    for name in ("calendar", "readiness"):
+        assert f"{name}.schema.json" in lock["files"]
+        assert name in contracts.NAMES
