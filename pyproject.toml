@@ -60,6 +60,9 @@ paths_to_mutate = [
     "src/quantdesk_core/clock.py",
 ]
 tests_dir = ["tests/"]
+# mutmut copies only paths_to_mutate into mutants/ and puts mutants/src first on sys.path, so the rest of the package,
+# the contracts and the scripts must be copied too or test collection fails on the first import (audit 2026-12-06).
+also_copy = ["src/quantdesk_core/", "contracts/", "scripts/"]
 
 [tool.ruff]
 line-length = 120
