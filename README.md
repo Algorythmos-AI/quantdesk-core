@@ -1,12 +1,12 @@
 # quantdesk-core
 
 The shared safety library of QuantDesk, the owner's live-money trading platform on Alpaca. Every QuantDesk service
-pins this package by commit (and, after the first release, by wheel hash). The safety code lives here once, so it
+pins this package by the commit of a tag (`core.pin` or `CORE_SHA`) and vendors `contracts/` with its lock. The safety code lives here once, so it
 cannot drift between services.
 
 | Module | What it does |
 |---|---|
-| `contracts/` | JSON Schemas (draft 2020-12, closed objects) for intents, order events, control records, snapshots, health and the routines' ingest documents, with `contracts.lock.json`. See `contracts/README.md`. |
+| `contracts/` | JSON Schemas (draft 2020-12, closed objects) for intents, order events, control records, snapshots, readiness, the calendar, health and the routines' ingest documents, with `contracts.lock.json`. See `contracts/README.md`. |
 | `quantdesk_core.safety` | `ArmingRecord`, `assert_armed` (expiry, environment, account), the fail-closed live flag (#715), `AccountPolicy` allow and deny lists from config, `DisarmReason`. |
 | `quantdesk_core.ledger` | Hash-chained, fsynced JSONL journal; `create` starts one, and a missing or empty journal is a break; `verify_chain`, `anchor`, `verify_anchor`; `LedgerWriteError` (fail closed, H4). |
 | `quantdesk_core.ids` | `canonical_json`, deterministic `intent_id`, client order ids, `compare_terms` for duplicates (H3). |
@@ -32,8 +32,21 @@ After changing a schema: `make contracts-write`, commit the lock in the same com
 
 Nothing deploys this repository on its own. CI publishes an image to `ghcr.io/algorythmos-ai/quantdesk-core` on
 `integration` and `main` (digest in the job summary), and a tag `v*` builds the wheel and the contracts bundle as
-release artifacts. Consumers pin a commit (until the first release) or a wheel hash, vendor `contracts/` with its lock,
-and fail CI on drift.
+release artifacts (Actions artifacts expire, so they are a record, not a distribution channel). Consumers pin the tag's
+commit, vendor `contracts/` with its lock, and fail CI on drift. Tags: `v0.1.0` = `bf506f0`, `v0.2.0` = `91eab81`; the
+integration head `ca07229` has the same tree as `v0.2.0`.
+
+## Branches and releases
+
+`integration` is the default branch: branch from `origin/integration`, open the PR into `integration`, let the `ci`
+checks pass, squash-merge. Release tags (`v*`) are cut on `integration`. `main` is the release branch: it takes only a
+release PR from `integration`, merged by the owner with a merge commit, never squashed. No release PR has been merged
+yet (`main` holds the initial commit). Nothing deploys this repository, so `main` changes nothing that runs; the first
+release PR waits on the `qd-deploy-notify` decision in quantdesk-infra (it compares the host against the `:main` tag).
+
+Mutation testing (`.github/workflows/mutation.yml`, Saturdays and on demand) mutates the safety modules and fails
+below an 80 % kill rate. Until 2026-12-06 the mutants tree was not importable, so no scheduled run had ever reached
+the gate; the first real score is the dispatch run on the fixing PR.
 
 ## What it never does
 

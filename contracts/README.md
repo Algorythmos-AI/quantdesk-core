@@ -10,7 +10,7 @@ TypeScript types are generated from these files; nothing is hand-copied.
 | `control.schema.json` | owner and services → quantdesk-execution. `arm`, `disarm`, `kill`, `kill_clear`, `lease`. |
 | `snapshot.schema.json` | quantdesk-execution → quantdesk-api → console. Per-engine state; numbers and codes only. 0.2.0 adds optional `mark_price`/`mark_at` per position, `entries_off_codes`/`disarmed_codes` per engine, and `gross_usd`, `broker_position_count`, `deliveries[]` (ids only, never a symbol) on the account. |
 | `readiness.schema.json` | owner (`/data/config/readiness.json`) → quantdesk-api `GET /readiness` → console. Phase table and go-live checklist; short printable-ASCII text, bounded. |
-| `calendar.schema.json` | quantdesk-market-data `/calendar` → quantdesk-api `GET /calendar` → console. Every date in the range; a closed day has `open`/`close` null. |
+| `calendar.schema.json` | quantdesk-api `GET /calendar` (built from quantdesk-market-data `/calendar`) → console. Every date in the range; a closed day has `open`/`close` null. |
 | `health.schema.json` | every service → quantdesk-api. Codes only. |
 | `ingest_radar.schema.json` | cloud routine → quantdesk-api. A copy of the production dashboard's radar edition schema. |
 | `ingest_options_edition.schema.json` | cloud routine → quantdesk-api. A copy of the production options edition schema. |
