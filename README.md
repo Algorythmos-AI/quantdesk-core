@@ -33,8 +33,9 @@ After changing a schema: `make contracts-write`, commit the lock in the same com
 Nothing deploys this repository on its own. CI publishes an image to `ghcr.io/algorythmos-ai/quantdesk-core` on
 `integration` and `main` (digest in the job summary), and a tag `v*` builds the wheel and the contracts bundle as
 release artifacts (Actions artifacts expire, so they are a record, not a distribution channel). Consumers pin the tag's
-commit, vendor `contracts/` with its lock, and fail CI on drift. Tags: `v0.1.0` = `bf506f0`, `v0.2.0` = `91eab81`; the
-integration head `ca07229` has the same tree as `v0.2.0`.
+commit, vendor `contracts/` with its lock, and fail CI on drift. Tags: `v0.1.0` = `bf506f0`, `v0.2.0` = `91eab81`. Since
+`v0.2.0`, `integration` (head `2f1a984` after #4) has changed only docs, the mutation config and tests: the library
+code in `src/` and the contract schemas are the same as the tag.
 
 ## Branches and releases
 
