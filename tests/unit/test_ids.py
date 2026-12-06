@@ -201,3 +201,281 @@ def test_r21_verify_intent_id_checks_the_session_date_when_given() -> None:
     with pytest.raises(IdError) as e:
         verify_intent_id(doc, dt.date(2026, 12, 2))
     assert e.value.codes == ("ID_DATE_MISMATCH",)
+
+
+# ---- Boundary and exact-message tests (mutation survivors, 2026-12-06) -------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("bad", "detail"),
+    [
+        (math.nan, "$: not a finite number"),
+        ({"a": math.inf}, ".a: not a finite number"),
+        ([1, -math.inf], "[1]: not a finite number"),
+        ({"a": [0, {"b": math.nan}]}, ".a[1].b: not a finite number"),
+        ({1: "x"}, "$: a key that is not a string"),
+        ({"a": {2: "x"}}, ".a: a key that is not a string"),
+        ([{"k": {None: 1}}], "[0].k: a key that is not a string"),
+        ({1, 2}, "$: type set has no canonical JSON form"),
+        (b"x", "$: type bytes has no canonical JSON form"),
+        ({"a": dt.date(2026, 1, 1)}, ".a: type date has no canonical JSON form"),
+        ({"a": [[1, frozenset()]]}, ".a[0][1]: type frozenset has no canonical JSON form"),
+    ],
+)
+def test_canonical_json_refusal_names_the_path_and_the_reason(bad: object, detail: str) -> None:
+    with pytest.raises(IdError) as e:
+        canonical_json(bad)
+    assert e.value.codes == ("ID_NOT_CANONICAL",)
+    assert e.value.detail == detail
+    assert str(e.value) == f"ID_NOT_CANONICAL: {detail}"
+
+
+@pytest.mark.parametrize(
+    ("value", "spelled"),
+    [
+        (2.0**53 - 1, "9007199254740991"),
+        (-(2.0**53 - 1), "-9007199254740991"),
+        (2.0**53, "9007199254740992.0"),
+        (-(2.0**53), "-9007199254740992.0"),
+        (2.0**60, "1.152921504606847e+18"),
+        (2**60, "1152921504606846976"),
+        (1.5, "1.5"),
+        (-0.5, "-0.5"),
+        (7.0, "7"),
+    ],
+)
+def test_canonical_json_integral_floats_become_integers_only_below_2_to_the_53(value: float, spelled: str) -> None:
+    assert canonical_json(value) == spelled
+    assert canonical_json({"v": value}) == f'{{"v":{spelled}}}'
+
+
+def test_canonical_json_exact_spelling_of_scalars_tuples_and_nesting() -> None:
+    assert canonical_json(None) == "null"
+    assert canonical_json([True, False, None, "s"]) == '[true,false,null,"s"]'
+    assert canonical_json((1, 2.0, (3.5, "x"))) == '[1,2,[3.5,"x"]]'
+    assert canonical_json({"z": {"y": 1, "x": (2.0,)}, "a": []}) == '{"a":[],"z":{"x":[2],"y":1}}'
+    assert canonical_json({"é": "ü", "a": "☃"}) == '{"a":"☃","é":"ü"}'
+    assert canonical_json(True) == "true" and canonical_json(1) == "1"
+
+
+@pytest.mark.parametrize("engine", ["Gap", "g", "1gap", "gap-hunter", "", "a" * 25, 5, None])
+def test_intent_id_refuses_a_bad_engine_with_its_code(engine: Any) -> None:
+    with pytest.raises(IdError) as e:
+        intent_id(engine, DAY, "{}")
+    assert e.value.codes == ("ID_BAD_ENGINE",)
+    assert e.value.detail == ""
+    assert str(e.value) == "ID_BAD_ENGINE"
+
+
+def test_intent_id_accepts_engines_at_the_length_limits() -> None:
+    assert intent_id("ab", DAY, "{}").startswith("qd-ab-20261201-")
+    assert intent_id("a" * 24, DAY, "{}").startswith(f"qd-{'a' * 24}-20261201-")
+
+
+@pytest.mark.parametrize("date", [dt.datetime(2026, 12, 1, 9, 30, tzinfo=dt.UTC), "2026-12-01", 20261201, None])
+def test_intent_id_refuses_anything_but_a_date(date: Any) -> None:
+    with pytest.raises(IdError) as e:
+        intent_id("gap_hunter", date, "{}")
+    assert e.value.codes == ("ID_BAD_DATE",)
+    assert e.value.detail == "a date, not a datetime"
+    assert str(e.value) == "ID_BAD_DATE: a date, not a datetime"
+
+
+@pytest.mark.parametrize("text", ["not json", "", "{", None, 5])
+def test_intent_id_refuses_terms_that_are_not_json(text: Any) -> None:
+    with pytest.raises(IdError) as e:
+        intent_id("gap_hunter", DAY, text)
+    assert e.value.codes == ("ID_NOT_CANONICAL",)
+    assert e.value.detail == "not JSON"
+    assert str(e.value) == "ID_NOT_CANONICAL: not JSON"
+    assert isinstance(e.value.__cause__, TypeError | ValueError)
+
+
+@pytest.mark.parametrize("text", ['{"b":1, "a":2}', '{"b":1,"a":2}', '{"a":1.0}', "[1, 2]", '"\\u00e9"', " {}"])
+def test_intent_id_refuses_terms_spelled_another_way(text: str) -> None:
+    with pytest.raises(IdError) as e:
+        intent_id("gap_hunter", DAY, text)
+    assert e.value.codes == ("ID_NOT_CANONICAL",)
+    assert e.value.detail == "terms are not in canonical form"
+    assert str(e.value) == "ID_NOT_CANONICAL: terms are not in canonical form"
+
+
+def test_intent_id_exact_shape_for_minimal_terms() -> None:
+    iid = intent_id("ab", dt.date(2027, 1, 2), "{}")
+    assert iid.startswith("qd-ab-20270102-")
+    assert parse_intent_id(iid) == ("ab", dt.date(2027, 1, 2), iid[-16:])
+    assert intent_id("ab", dt.date(2027, 1, 2), "{}") == iid
+    assert intent_id("ab", dt.date(2027, 1, 3), "{}") != iid
+    assert intent_id("ac", dt.date(2027, 1, 2), "{}") != iid
+
+
+@pytest.mark.parametrize("engine", [None, "", "Gap", 5])
+def test_intent_id_for_refuses_a_missing_or_bad_engine(engine: Any) -> None:
+    doc = intent_doc(engine=engine)
+    with pytest.raises(IdError) as e:
+        intent_id_for(doc, DAY)
+    assert e.value.codes == ("ID_BAD_ENGINE",)
+    doc.pop("engine")
+    with pytest.raises(IdError) as e:
+        intent_id_for(doc, DAY)
+    assert e.value.codes == ("ID_BAD_ENGINE",)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "wt-gap-20261201-0123456789abcdef",
+        "qd-x-1-2",
+        "qd-gap_hunter-20261201-0123456789ABCDEF",
+        "qd-gap_hunter-20261201-0123456789abcdef-e0",
+        " qd-gap_hunter-20261201-0123456789abcdef",
+        "",
+        None,
+        20261201,
+        b"qd-gap_hunter-20261201-0123456789abcdef",
+    ],
+)
+def test_parse_intent_id_refuses_malformed_ids_with_its_code(value: Any) -> None:
+    with pytest.raises(IdError) as e:
+        parse_intent_id(value)
+    assert e.value.codes == ("ID_MALFORMED",)
+    assert e.value.detail == ""
+    assert str(e.value) == "ID_MALFORMED"
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "qd-gap_hunter-20261301-0123456789abcdef",
+        "qd-gap_hunter-20260230-0123456789abcdef",
+        "qd-gap_hunter-20261200-0123456789abcdef",
+        "qd-gap_hunter-00001201-0123456789abcdef",
+    ],
+)
+def test_parse_intent_id_refuses_an_impossible_date(value: str) -> None:
+    with pytest.raises(IdError) as e:
+        parse_intent_id(value)
+    assert e.value.codes == ("ID_MALFORMED",)
+    assert e.value.detail == "bad date"
+    assert str(e.value) == "ID_MALFORMED: bad date"
+    assert isinstance(e.value.__cause__, ValueError)
+
+
+def test_parse_intent_id_returns_each_part() -> None:
+    assert parse_intent_id("qd-ab-20240229-fedcba9876543210") == ("ab", dt.date(2024, 2, 29), "fedcba9876543210")
+
+
+@pytest.mark.parametrize("given", [None, 5, b"qd-gap_hunter-20261201-0123456789abcdef"])
+def test_verify_intent_id_refuses_a_missing_or_non_text_id(given: Any) -> None:
+    doc = _with_id(intent_doc())
+    with pytest.raises(IdError) as e:
+        verify_intent_id({**doc, "intent_id": given})
+    assert e.value.codes == ("ID_MALFORMED",)
+    assert str(e.value) == "ID_MALFORMED"
+    doc.pop("intent_id")
+    with pytest.raises(IdError) as e:
+        verify_intent_id(doc)
+    assert e.value.codes == ("ID_MALFORMED",)
+
+
+def test_verify_intent_id_refuses_an_engine_mismatch_with_its_code() -> None:
+    doc = _with_id(intent_doc())
+    with pytest.raises(IdError) as e:
+        verify_intent_id({**doc, "engine": "options_clone"})
+    assert e.value.codes == ("ID_ENGINE_MISMATCH",)
+    assert str(e.value) == "ID_ENGINE_MISMATCH"
+    no_engine = dict(doc)
+    no_engine.pop("engine")
+    with pytest.raises(IdError) as e:
+        verify_intent_id(no_engine)
+    assert e.value.codes == ("ID_ENGINE_MISMATCH",)
+
+
+def test_verify_intent_id_refuses_a_malformed_id_string() -> None:
+    doc = _with_id(intent_doc())
+    with pytest.raises(IdError) as e:
+        verify_intent_id({**doc, "intent_id": "qd-gap_hunter-20261301-0123456789abcdef"})
+    assert e.value.codes == ("ID_MALFORMED",)
+    assert e.value.detail == "bad date"
+
+
+def test_client_order_id_codes_and_seq_limits() -> None:
+    iid = _with_id(intent_doc())["intent_id"]
+    assert client_order_id(iid, "entry", 999) == f"{iid}-e999"
+    assert client_order_id(iid, "exit", 0) == f"{iid}-x0"
+    assert client_order_id(iid, "flatten", 1) == f"{iid}-f1"
+    assert is_ours(client_order_id(iid, "flatten", 999), "gap_hunter")
+    with pytest.raises(IdError) as e:
+        client_order_id(iid, "bracket", 0)
+    assert e.value.codes == ("ID_BAD_LEG",)
+    assert str(e.value) == "ID_BAD_LEG"
+    with pytest.raises(IdError) as e:
+        client_order_id("qd-x-1-2", "entry", 0)
+    assert e.value.codes == ("ID_MALFORMED",)
+
+
+@pytest.mark.parametrize("seq", [-1, 1000, True, False, 1.0, 1.5, "1", None])
+def test_client_order_id_refuses_a_bad_seq_with_its_code(seq: Any) -> None:
+    iid = _with_id(intent_doc())["intent_id"]
+    with pytest.raises(IdError) as e:
+        client_order_id(iid, "entry", seq)
+    assert e.value.codes == ("ID_BAD_SEQ",)
+    assert str(e.value) == "ID_BAD_SEQ"
+
+
+@pytest.mark.parametrize(
+    ("x", "y", "where"),
+    [
+        ([1, 2], [1, 3], ["v[1]"]),
+        ([{"a": 1}], [{"a": 2}], ["v[0].a"]),
+        ([0, [1, 2]], [0, [1, "2"]], ["v[1][1]"]),
+        ([[1], [2, 3]], [[1], [2]], ["v[1]"]),
+        ({"a": {"b": {"c": 1}}}, {"a": {"b": {"c": 2}}}, ["v.a.b.c"]),
+        ({"a": {"b": 1}}, {"a": {"c": 1}}, ["v.a.b", "v.a.c"]),
+        ({"a": 1}, 1, ["v"]),
+        (1, {"a": 1}, ["v"]),
+        ([1], 1, ["v"]),
+        (1, [1], ["v"]),
+        ({}, [], ["v"]),
+        ([], {}, ["v"]),
+        (1, True, ["v"]),
+        (False, 0, ["v"]),
+        (0, None, ["v"]),
+        ("a", "b", ["v"]),
+        (1, 1.5, ["v"]),
+        (2**53, 2.0**53, []),
+        (2.0**53, 2**53, []),
+        (2**53 + 1, 2.0**53, ["v"]),
+        (1.5, 1.5, []),
+        ("a", "a", []),
+        (None, None, []),
+        (True, True, []),
+        ([1, [2, {"a": None}]], [1.0, [2.0, {"a": None}]], []),
+    ],
+)
+def test_h3_compare_terms_exact_paths(x: object, y: object, where: list[str]) -> None:
+    assert compare_terms({"v": x}, {"v": y}) == where
+
+
+def test_h3_compare_terms_reports_every_difference_in_key_order() -> None:
+    a = {"b": [1, 2], "a": {"y": 1, "x": 1}, "c": 1, "intent_id": "i1", "created_at": "t1"}
+    b = {"b": [1, 3], "a": {"y": 2, "x": 1, "w": 0}, "d": 1, "intent_id": "i2", "created_at": "t2"}
+    assert compare_terms(a, b) == ["a.w", "a.y", "b[1]", "c", "d"]
+
+
+@pytest.mark.parametrize(
+    ("a", "b", "detail"),
+    [
+        ({"v": math.nan}, {"v": 1}, ".v: not a finite number"),
+        ({"v": 1}, {"v": math.inf}, ".v: not a finite number"),
+        ({"v": {3: 1}}, {"v": 1}, ".v: a key that is not a string"),
+        ({"v": 1}, {"v": [{4: 1}]}, ".v[0]: a key that is not a string"),
+        ({1: 1}, {}, "$: a key that is not a string"),
+        ({}, {"v": {1}}, ".v: type set has no canonical JSON form"),
+    ],
+)
+def test_h3_compare_terms_refuses_terms_without_one_spelling(a: dict[Any, Any], b: dict[Any, Any], detail: str) -> None:
+    with pytest.raises(IdError) as e:
+        compare_terms(a, b)
+    assert e.value.codes == ("ID_NOT_CANONICAL",)
+    assert e.value.detail == detail
