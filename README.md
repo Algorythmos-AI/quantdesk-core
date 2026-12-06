@@ -1,2 +1,60 @@
 # quantdesk-core
-QuantDesk: shared core library — arming and safety checks, ids, hash-chained ledger, clock and calendar, contracts (Python)
+
+The shared safety library of QuantDesk, the owner's live-money trading platform on Alpaca. Every QuantDesk service
+pins this package by the commit of a tag (`core.pin` or `CORE_SHA`) and vendors `contracts/` with its lock. The safety code lives here once, so it
+cannot drift between services.
+
+| Module | What it does |
+|---|---|
+| `contracts/` | JSON Schemas (draft 2020-12, closed objects) for intents, order events, control records, snapshots, readiness, the calendar, health and the routines' ingest documents, with `contracts.lock.json`. See `contracts/README.md`. |
+| `quantdesk_core.safety` | `ArmingRecord`, `assert_armed` (expiry, environment, account), the fail-closed live flag (#715), `AccountPolicy` allow and deny lists from config, `DisarmReason`. |
+| `quantdesk_core.ledger` | Hash-chained, fsynced JSONL journal; `create` starts one, and a missing or empty journal is a break; `verify_chain`, `anchor`, `verify_anchor`; `LedgerWriteError` (fail closed, H4). |
+| `quantdesk_core.ids` | `canonical_json`, deterministic `intent_id`, client order ids, `compare_terms` for duplicates (H3). |
+| `quantdesk_core.clock` | `ny_now`, an injected broker calendar with coverage and half days (no weekday fallback, M4), expiry days (H8), `SkewMonitor`, strict macro rows (#725). |
+| `quantdesk_core.config` | `Environment` (only `live`), `base_url_for` (the one place for hosts, M1), secrets from `/run/secrets` files only. |
+| `quantdesk_core.kill` | `KillState` 1/2/3, `KillFiles` with a root file for every engine (#709); unreadable is on; clearing needs a reason code. |
+| `quantdesk_core.alerts`, `telegram`, `hc`, `sanitise` | Telegram pages (secret files `qd_telegram_bot_token`, `qd_telegram_chat_id`) and healthchecks.io pings; pages never carry a symbol, price or account number (#637). |
+| `quantdesk_core.publish` | HMAC-SHA256 signed POSTs to quantdesk-api, and `verify` for the receiver. |
+
+## Run
+
+```
+make bootstrap   # installs requirements-dev.txt (hash-locked) into the shared venv ../.venv
+make ci          # ruff, mypy --strict, pytest (network blocked), contracts lock, no-test-doubles check
+make docker      # build the image (CI also scans it, writes an SBOM and checks it for test doubles)
+make lock        # re-lock requirements*.txt with hashes after a dependency change
+```
+
+After changing a schema: `make contracts-write`, commit the lock in the same commit, and bump the schema's
+`schema` const when the change is not backwards compatible.
+
+## Deploy
+
+Nothing deploys this repository on its own. CI publishes an image to `ghcr.io/algorythmos-ai/quantdesk-core` on
+`integration` and `main` (digest in the job summary), and a tag `v*` builds the wheel and the contracts bundle as
+release artifacts (Actions artifacts expire, so they are a record, not a distribution channel). Consumers pin the tag's
+commit, vendor `contracts/` with its lock, and fail CI on drift. Tags: `v0.1.0` = `bf506f0`, `v0.2.0` = `91eab81`. Since
+`v0.2.0`, `integration` (head `2f1a984` after #4) has changed only docs, the mutation config and tests: the library
+code in `src/` and the contract schemas are the same as the tag.
+
+## Branches and releases
+
+`integration` is the default branch: branch from `origin/integration`, open the PR into `integration`, let the `ci`
+checks pass, squash-merge. Release tags (`v*`) are cut on `integration`. `main` is the release branch: it takes only a
+release PR from `integration`, merged by the owner with a merge commit, never squashed. No release PR has been merged
+yet (`main` holds the initial commit). Nothing deploys this repository, so `main` changes nothing that runs; the first
+release PR waits on the `qd-deploy-notify` decision in quantdesk-infra (it compares the host against the `:main` tag).
+
+Mutation testing (`.github/workflows/mutation.yml`, Saturdays and on demand) mutates the safety modules and fails
+below an 80 % kill rate. Until 2026-12-06 the mutants tree was not importable, so no scheduled run had ever reached
+the gate; the first real score is the dispatch run on the fixing PR.
+
+## What it never does
+
+- It never talks to a broker, holds a key, places an order, or arms trading. Those belong to quantdesk-execution and
+  the owner.
+- It never reads a secret from an environment variable or a dotenv file, and never prints one.
+- It never contains a paper profile, a simulator, a shadow mode, a dry-run flag or a fixture switch.
+- It never falls back: a missing calendar, an unreadable kill file, a broken journal or an unknown live-flag value
+  all mean "do not trade".
+- It never puts a symbol, a price or an account number in a page.
