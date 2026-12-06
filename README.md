@@ -41,9 +41,9 @@ code in `src/` and the contract schemas are the same as the tag.
 
 `integration` is the default branch: branch from `origin/integration`, open the PR into `integration`, let the `ci`
 checks pass, squash-merge. Release tags (`v*`) are cut on `integration`. `main` is the release branch: it takes only a
-release PR from `integration`, merged by the owner with a merge commit, never squashed. No release PR has been merged
-yet (`main` holds the initial commit). Nothing deploys this repository, so `main` changes nothing that runs; the first
-release PR waits on the `qd-deploy-notify` decision in quantdesk-infra (it compares the host against the `:main` tag).
+release PR from `integration`, merged by the owner with a merge commit, never squashed. The first release PR (#7,
+2026-12-06) was merged as `069fdcf`. Nothing deploys this repository, so `main` changes nothing that runs: consumers pin a
+commit (`CORE_SHA`), and quantdesk-infra's `qd-deploy-notify` compares the host against each deployed app's `:main` tag.
 
 Mutation testing (`.github/workflows/mutation.yml`, Saturdays and on demand) mutates the safety modules and fails
 below an 80 % kill rate. Until 2026-12-06 the mutants tree was not importable, so no scheduled run had ever reached
