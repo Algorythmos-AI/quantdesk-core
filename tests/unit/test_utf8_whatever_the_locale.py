@@ -2,7 +2,9 @@
 `safety.xǁAccountPolicyǁfrom_file__mutmut_3`: `encoding="utf-8"` → `None` or dropped). The runner and the image are
 UTF-8, so in-process the two cannot be told apart: the check runs a child interpreter whose locale is forced to ASCII.
 The child inherits the parent's environment (so mutmut's `MUTANT_UNDER_TEST` reaches it) and the parent's `sys.path`
-(so it imports the same tree, the mutants tree included)."""
+(so it imports the same tree, the mutants tree included). The test also calls both loaders in-process: mutmut runs a
+test against a function's mutants only when its stats pass saw the test reach that function, and a call made in
+a child process is invisible to it."""
 
 from __future__ import annotations
 
@@ -11,6 +13,9 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+
+from quantdesk_core.clock import load_macro_csv
+from quantdesk_core.safety import AccountPolicy
 
 CHILD = """
 import locale, sys
@@ -38,6 +43,12 @@ def test_macro_csv_and_account_policy_are_read_as_utf8_in_an_ascii_locale(tmp_pa
         json.dumps({"allow": {"live-main": "ZZ000111", "livé-main": "ZZ000222"}, "deny": []}, ensure_ascii=False),
         encoding="utf-8",
     )
+    # In-process first (a UTF-8 locale here, so both spellings agree): this is what lets mutmut select the test.
+    assert [e.kind for e in load_macro_csv(tmp_path / "macro.csv")] == ["fomc_decision"]
+    assert AccountPolicy.from_file(tmp_path / "policy.json").allow == {
+        "live-main": "ZZ000111",
+        "liv\u00e9-main": "ZZ000222",
+    }
     env = {
         **os.environ,
         "LC_ALL": "C",
