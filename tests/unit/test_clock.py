@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import datetime as dt
+import os
+import time
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -624,3 +627,28 @@ def test_pr725_macro_csv_keeps_a_quoted_newline_inside_one_field(tmp_path: Path)
     p = tmp_path / "macro.csv"
     p.write_bytes(b'date,time_et,type,severity,policy,note\r\n2026-12-09,14:00,cpi,high,skip,"a\r\nb"\r\n')
     assert len(load_macro_csv(p)) == 1
+
+
+@pytest.fixture
+def tokyo_host_zone() -> Iterator[None]:
+    """The process's local zone moved off UTC (and off New York) for one test, then put back."""
+    before = os.environ.get("TZ")
+    os.environ["TZ"] = "Asia/Tokyo"
+    time.tzset()
+    try:
+        yield
+    finally:
+        if before is None:
+            os.environ.pop("TZ", None)
+        else:
+            os.environ["TZ"] = before
+        time.tzset()
+
+
+def test_storage_form_stays_utc_when_the_host_zone_is_not(tokyo_host_zone: None) -> None:
+    """Mutation survivor `clock.x_to_utc_iso__mutmut_1`: `astimezone(None)` converts to the host's zone, which is UTC
+    on the CI runner and in the image, so the earlier tests could not tell the two apart. Rule 11: storage is UTC
+    whatever the host's clock says."""
+    assert to_utc_iso(dt.datetime(2026, 12, 1, 9, 30, tzinfo=ET)) == "2026-12-01T14:30:00+00:00"
+    assert to_utc_iso(dt.datetime(2026, 12, 1, 23, 30, tzinfo=dt.UTC)) == "2026-12-01T23:30:00+00:00"
+    assert to_utc_iso(dt.datetime(2026, 12, 2, 8, 30, tzinfo=dt.timezone(dt.timedelta(hours=9)))).endswith("+00:00")

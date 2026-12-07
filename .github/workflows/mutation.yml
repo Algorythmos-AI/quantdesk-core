@@ -5,6 +5,16 @@ on:
   workflow_dispatch:
   schedule:
     - cron: "0 9 * * 6"
+  # A full run takes about 90 s on the runner (47918573899: 21:04:01 to 21:05:32), so every PR that can move the
+  # score runs it too.
+  pull_request:
+    paths:
+      - "src/quantdesk_core/**"
+      - "tests/**"
+      - "pyproject.toml"
+      - "requirements-mutation.txt"
+      - "scripts/mutation_gate.py"
+      - ".github/workflows/mutation.yml"
 
 permissions:
   contents: read
