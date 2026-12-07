@@ -1,10 +1,10 @@
 """Files are read as UTF-8 whatever the host's locale (mutation survivors `clock.x_load_macro_csv__mutmut_2/4` and
 `safety.xǁAccountPolicyǁfrom_file__mutmut_3`: `encoding="utf-8"` → `None` or dropped). The runner and the image are
-UTF-8, so in-process the two cannot be told apart: the check runs a child interpreter whose locale is forced to ASCII.
-The child inherits the parent's environment (so mutmut's `MUTANT_UNDER_TEST` reaches it) and the parent's `sys.path`
-(so it imports the same tree, the mutants tree included). The test also calls both loaders in-process: mutmut runs a
-test against a function's mutants only when its stats pass saw the test reach that function, and a call made in
-a child process is invisible to it."""
+UTF-8, so in-process the two cannot be told apart: the check runs a child interpreter that switches its locale to
+ASCII. The child inherits the parent's environment (so mutmut's `MUTANT_UNDER_TEST` reaches it) and the parent's
+`sys.path` (so it imports the same tree, the mutants tree included). The test also calls both loaders in-process:
+mutmut runs a test against a function's mutants only when its stats pass saw the test reach that function, and a
+call made in a child process is invisible to it."""
 
 from __future__ import annotations
 
@@ -18,11 +18,17 @@ from quantdesk_core.clock import load_macro_csv
 from quantdesk_core.safety import AccountPolicy
 
 CHILD = """
-import locale, sys
-from pathlib import Path
+import locale, os, sys
+# The locale is switched here, at run time, not with LC_ALL at start-up: Python fixes the filesystem encoding at
+# start-up, and under an ASCII one the U+01C1 in a method mutant's name (x\\u01c1AccountPolicy\\u01c1from_file__mutmut_3)
+# comes out of os.environ as surrogates, so the trampoline finds no such mutant and runs the original (run 47933591318).
+locale.setlocale(locale.LC_CTYPE, "C")
 enc = locale.getencoding().upper().replace("-", "_")
 assert enc in {"US_ASCII", "ANSI_X3.4_1968", "ASCII"}, f"the child is not in an ASCII locale: {enc}"
 assert not sys.flags.utf8_mode, "UTF-8 mode is on in the child"
+want = os.environb.get(b"MUTANT_UNDER_TEST", b"").decode("utf-8")
+assert os.environ.get("MUTANT_UNDER_TEST", "") == want, "the mutant's name did not survive the trip into the child"
+from pathlib import Path
 from quantdesk_core.clock import load_macro_csv
 from quantdesk_core.safety import AccountPolicy
 root = Path(sys.argv[1])
@@ -49,14 +55,8 @@ def test_macro_csv_and_account_policy_are_read_as_utf8_in_an_ascii_locale(tmp_pa
         "live-main": "ZZ000111",
         "liv\u00e9-main": "ZZ000222",
     }
-    env = {
-        **os.environ,
-        "LC_ALL": "C",
-        "LANG": "C",
-        "PYTHONCOERCECLOCALE": "0",
-        "PYTHONUTF8": "0",
-        "PYTHONPATH": os.pathsep.join(p for p in sys.path if p),
-    }
+    # UTF-8 mode off, so that open() follows the locale; the locale itself is switched inside the child (see CHILD).
+    env = {**os.environ, "PYTHONUTF8": "0", "PYTHONPATH": os.pathsep.join(p for p in sys.path if p)}
     done = subprocess.run(
         [sys.executable, "-c", CHILD, str(tmp_path)], env=env, capture_output=True, text=True, check=False, timeout=60
     )
