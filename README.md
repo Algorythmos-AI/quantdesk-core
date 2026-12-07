@@ -46,8 +46,10 @@ release PR from `integration`, merged by the owner with a merge commit, never sq
 commit (`CORE_SHA`), and quantdesk-infra's `qd-deploy-notify` compares the host against each deployed app's `:main` tag.
 
 Mutation testing (`.github/workflows/mutation.yml`, Saturdays and on demand) mutates the safety modules and fails
-below an 80 % kill rate. Until 2026-12-06 the mutants tree was not importable, so no scheduled run had ever reached
-the gate; the first real score is the dispatch run on the fixing PR.
+below an 80 % kill rate. The gate is `scripts/mutation_gate.py`: (killed + timeout) / (total - skipped), fail closed
+on a run with unchecked mutants. Until 2026-12-06 the mutants tree was not importable, so no scheduled run had ever
+reached the gate; the first real score was 65 % (#4), raised to 98 % by #5 (1734 of 1771, the same 37 survivors on
+every run since).
 
 ## What it never does
 

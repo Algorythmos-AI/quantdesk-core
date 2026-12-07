@@ -29,16 +29,12 @@ jobs:
         if: always()
         run: .venv/bin/mutmut results | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Kill rate at least MIN_KILL_RATE (review R25)
+        # scripts/mutation_gate.py scores (killed + timeout) / (total - skipped) and fails closed on an unchecked or
+        # interrupted run. Until 2026-12-08 this step scored killed / (killed + survived) inline, so "no tests",
+        # suspicious and segfault mutants never counted against the rate.
         env:
           MIN_KILL_RATE: "0.80"
         run: |
           .venv/bin/mutmut export-cicd-stats
-          python - <<'PY'
-          import json, os
-          s = json.load(open("mutants/mutmut-cicd-stats.json"))
-          killed, survived = s.get("killed", 0), s.get("survived", 0)
-          total = killed + survived
-          rate = killed / total if total else 0.0
-          print(f"killed {killed} of {total}: {rate:.0%}")
-          raise SystemExit(0 if total and rate >= float(os.environ["MIN_KILL_RATE"]) else 1)
-          PY
+          .venv/bin/python scripts/mutation_gate.py --min "$MIN_KILL_RATE" | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
