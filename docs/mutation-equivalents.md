@@ -35,7 +35,12 @@ Dead code found this way, left as it is (a change to `src/` is its own review): 
   dropped means the locale encoding, which is UTF-8 on the runner and in the image but not everywhere; a macro CSV
   with a non-ASCII note column, or a policy file with a non-ASCII account ref, then fails to load.
   `test_macro_csv_and_account_policy_are_read_as_utf8_in_an_ascii_locale` (unit/test_utf8_whatever_the_locale.py) runs
-  a child interpreter in a forced ASCII locale.
+  a child interpreter that switches its own locale to ASCII (`setlocale(LC_CTYPE, "C")` with UTF-8 mode off) and loads
+  both files there; it also calls both loaders in-process. Two harness facts fixed its first two forms (runs 47932524955
+  and 47933591318): mutmut runs a test against a function's mutants only when the stats pass saw the test reach the
+  function in-process, so a kill that happens only in a child process is never tried; and a child started with
+  `LC_ALL=C` has an ASCII filesystem encoding on Linux, so the `ǁ` in a method mutant's name comes out of `os.environ`
+  as surrogates and the trampoline runs the original (the two `x_` clock mutants died, the `xǁ…ǁ` one did not).
 
 ## Owed: a gap without a test yet
 
@@ -46,6 +51,9 @@ Dead code found this way, left as it is (a change to `src/` is its own review): 
   race is not obvious; until one exists this mutant is a gap, not an equivalent.
 
 ## Survivors by id (runs 47611052847, 47918573899, 47924521903: 37; 29 equivalent, 7 killed, 1 owed)
+
+With the tests above, run 47936355979 (this PR's head) reports 1741 killed of 1771 and exactly the 30 survivors marked
+equivalent or owed below.
 
 - clock (6): `x_load_macro_csv__mutmut_1/3` (newline), `x_load_macro_csv__mutmut_7` (`UTF-8`);
   `x_load_macro_csv__mutmut_2/4` and `x_to_utc_iso__mutmut_1` killed.
