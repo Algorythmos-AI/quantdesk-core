@@ -62,7 +62,10 @@ paths_to_mutate = [
 tests_dir = ["tests/"]
 # mutmut copies only paths_to_mutate into mutants/ and puts mutants/src first on sys.path, so the rest of the package,
 # the contracts and the scripts must be copied too or test collection fails on the first import (audit 2026-12-06).
-also_copy = ["src/quantdesk_core/", "contracts/", "scripts/"]
+# tests/unit/test_mutation_gate.py reads the workflow file, so it is copied too (the execution repo copies docs/ for
+# the same reason): a test that cannot find its file under mutants/ fails stats collection and leaves every mutant
+# "not checked".
+also_copy = ["src/quantdesk_core/", "contracts/", "scripts/", ".github/workflows/"]
 
 [tool.ruff]
 line-length = 120
