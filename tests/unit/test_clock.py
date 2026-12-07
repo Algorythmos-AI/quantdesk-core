@@ -631,9 +631,10 @@ def test_pr725_macro_csv_keeps_a_quoted_newline_inside_one_field(tmp_path: Path)
 
 @pytest.fixture
 def tokyo_host_zone() -> Iterator[None]:
-    """The process's local zone moved off UTC (and off New York) for one test, then put back."""
+    """The process's local zone moved off UTC (and off New York) for one test, then put back. A POSIX zone string,
+    so the test needs no tzdata."""
     before = os.environ.get("TZ")
-    os.environ["TZ"] = "Asia/Tokyo"
+    os.environ["TZ"] = "JST-9"
     time.tzset()
     try:
         yield

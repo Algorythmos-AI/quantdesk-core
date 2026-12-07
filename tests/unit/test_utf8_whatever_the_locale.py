@@ -1,0 +1,52 @@
+"""Files are read as UTF-8 whatever the host's locale (mutation survivors `clock.x_load_macro_csv__mutmut_2/4` and
+`safety.xǁAccountPolicyǁfrom_file__mutmut_3`: `encoding="utf-8"` → `None` or dropped). The runner and the image are
+UTF-8, so in-process the two cannot be told apart: the check runs a child interpreter whose locale is forced to ASCII.
+The child inherits the parent's environment (so mutmut's `MUTANT_UNDER_TEST` reaches it) and the parent's `sys.path`
+(so it imports the same tree, the mutants tree included)."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+CHILD = """
+import locale, sys
+from pathlib import Path
+enc = locale.getencoding().upper().replace("-", "_")
+assert enc in {"US_ASCII", "ANSI_X3.4_1968", "ASCII"}, f"the child is not in an ASCII locale: {enc}"
+assert not sys.flags.utf8_mode, "UTF-8 mode is on in the child"
+from quantdesk_core.clock import load_macro_csv
+from quantdesk_core.safety import AccountPolicy
+root = Path(sys.argv[1])
+events = load_macro_csv(root / "macro.csv")
+assert len(events) == 1 and events[0].kind == "fomc_decision", events
+policy = AccountPolicy.from_file(root / "policy.json")
+assert policy.allow == {"live-main": "ZZ000111", "liv\\u00e9-main": "ZZ000222"}, policy.allow
+print("ok")
+"""
+
+
+def test_macro_csv_and_account_policy_are_read_as_utf8_in_an_ascii_locale(tmp_path: Path) -> None:
+    (tmp_path / "macro.csv").write_text(
+        "date,time_et,type,severity,policy,note\n2026-12-09,14:00,fomc_decision,high,blackout_window,café\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "policy.json").write_text(
+        json.dumps({"allow": {"live-main": "ZZ000111", "livé-main": "ZZ000222"}, "deny": []}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    env = {
+        **os.environ,
+        "LC_ALL": "C",
+        "LANG": "C",
+        "PYTHONCOERCECLOCALE": "0",
+        "PYTHONUTF8": "0",
+        "PYTHONPATH": os.pathsep.join(p for p in sys.path if p),
+    }
+    done = subprocess.run(
+        [sys.executable, "-c", CHILD, str(tmp_path)], env=env, capture_output=True, text=True, check=False, timeout=60
+    )
+    assert done.returncode == 0 and done.stdout.strip() == "ok", done.stderr

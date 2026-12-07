@@ -479,3 +479,11 @@ def test_h3_compare_terms_refuses_terms_without_one_spelling(a: dict[Any, Any], 
         compare_terms(a, b)
     assert e.value.codes == ("ID_NOT_CANONICAL",)
     assert e.value.detail == detail
+
+
+def test_h3_a_difference_under_an_empty_key_is_reported_at_the_root() -> None:
+    """Mutation survivors `ids.x__diff__mutmut_23/48/54`: a top-level key of "" gives the leaf an empty path, so the
+    `path or "$"` fallback is live in all three branches (a length mismatch, a type mismatch, a value mismatch)."""
+    assert compare_terms({"": [1]}, {"": [1, 2]}) == ["$"]
+    assert compare_terms({"": 1}, {"": "1"}) == ["$"]
+    assert compare_terms({"": 1}, {"": 2}) == ["$"]
