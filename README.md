@@ -45,11 +45,13 @@ release PR from `integration`, merged by the owner with a merge commit, never sq
 2026-12-06) was merged as `069fdcf`. Nothing deploys this repository, so `main` changes nothing that runs: consumers pin a
 commit (`CORE_SHA`), and quantdesk-infra's `qd-deploy-notify` compares the host against each deployed app's `:main` tag.
 
-Mutation testing (`.github/workflows/mutation.yml`, Saturdays and on demand) mutates the safety modules and fails
+Mutation testing (`.github/workflows/mutation.yml`: Saturdays, on demand, and on every pull request that touches
+the mutated modules, the tests or the mutation config) mutates the safety modules and fails
 below an 80 % kill rate. The gate is `scripts/mutation_gate.py`: (killed + timeout) / (total - skipped), fail closed
 on a run with unchecked mutants. Until 2026-12-06 the mutants tree was not importable, so no scheduled run had ever
 reached the gate; the first real score was 65 % (#4), raised to 98 % by #5 (1734 of 1771, the same 37 survivors on
-every run since).
+every run since). The survivors judged equivalent, by cause and by id, are in
+[docs/mutation-equivalents.md](docs/mutation-equivalents.md); a new survivor is a test to write first.
 
 ## What it never does
 
