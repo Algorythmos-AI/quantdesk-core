@@ -161,7 +161,7 @@ def test_telegram_low_priority_is_silent_and_labelled(tmp_path: Path) -> None:
 def test_telegram_counts_only_ok_true_as_delivered(tmp_path: Path, answer: httpx.Response) -> None:
     a = Alerts(tmp_path, TARGET, transport=httpx.MockTransport(lambda r: answer))
     assert a.notify("t", "m") is False
-    assert len(list((tmp_path / "spool").glob("*.json"))) == 1  # spooled for the next call
+    assert len(list((tmp_path / "spool" / "telegram").glob("*.json"))) == 1  # spooled for the next call
 
 
 @pytest.mark.parametrize(
@@ -224,7 +224,7 @@ def test_alerts_spool_when_offline_and_flush_in_order(tmp_path: Path) -> None:
     assert not a.notify("one", "first")
     assert not a.notify("two", "second")
     up["v"] = True
-    assert a.flush() == 2
+    assert a.flush().sent == 2
     assert sent == ["first", "second"]
 
 
@@ -236,7 +236,7 @@ def test_alerts_drop_stale_low_priority_pages(tmp_path: Path) -> None:
     (spool / "0002-b.json").write_text(json.dumps({"id": "b", "at": old, "title": "t", "message": "m", "priority": 5}))
     (spool / "0003-c.json").write_text("{not json")
     a = Alerts(tmp_path, TARGET, transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"ok": True})))
-    assert a.flush() == 1
+    assert a.flush().sent == 1
 
 
 def test_alerts_fire_once_and_resolve_once(tmp_path: Path) -> None:
@@ -412,10 +412,10 @@ def test_relay_spool_flush_re_signs_at_a_later_second(tmp_path: Path) -> None:
     clock = Clock()
     a = _relay(tmp_path, handler, clock)
     assert not a.notify("one", "first", key="k1")  # signed at 1764421800, refused, spooled
-    assert len(list((tmp_path / "spool").glob("*.json"))) == 1
-    assert a.flush() == 0  # same clock second: still a later ts
+    assert len(list((tmp_path / "spool" / "relay").glob("*.json"))) == 1
+    assert a.flush().sent == 0  # same clock second: still a later ts
     up["v"] = True
-    assert a.flush() == 1
+    assert a.flush().sent == 1
     stamps = [int(r.headers[TS_HEADER]) for r in seen]
     assert stamps == [1764421800, 1764421801, 1764421802]  # every send its own second
     for r in seen:
@@ -465,9 +465,9 @@ def test_failed_relay_spools_and_flushes_to_the_relay(tmp_path: Path) -> None:
 
     a = _relay(tmp_path, handler)
     assert not a.notify("one", "first", key="k1")
-    assert len(list((tmp_path / "spool").glob("*.json"))) == 1
+    assert len(list((tmp_path / "spool" / "relay").glob("*.json"))) == 1
     up["v"] = True
-    assert a.flush() == 1
+    assert a.flush().sent == 1
     assert sent[0]["key"] == "k1" and sent[0]["message"] == "first"
 
 
@@ -723,7 +723,7 @@ def test_r11_old_latches_are_pruned(tmp_path: Path) -> None:
     a.fire("k", "t", "m")
     clock["t"] += 3 * 86400
     a.fire("other", "t", "m")
-    assert list(json.loads((tmp_path / "state.json").read_text())) == [f"other@{int(clock['t'] // 1800)}"]
+    assert list(json.loads((tmp_path / "state.json").read_text())) == [f"telegram|other@{int(clock['t'] // 1800)}"]
 
 
 @pytest.mark.parametrize("host", ["host-gateway", "ip6-localhost", "ip6-loopback"])
@@ -839,7 +839,7 @@ def test_core2_r1_a_permanent_refusal_is_lost_not_spooled(tmp_path: Path, status
     no = httpx.MockTransport(lambda r: httpx.Response(status, json={"ok": False, "description": "x"}))
     a = Alerts(tmp_path, TARGET, transport=no)
     assert a.notify("t", "m", priority=4) is False
-    assert not (tmp_path / "spool").exists() or not list((tmp_path / "spool").glob("*.json"))
+    assert not (tmp_path / "spool").exists() or not list((tmp_path / "spool" / "telegram").glob("*.json"))
     assert a.fire("k", "t", "m", priority=4) is False
     assert a.fire("k", "t", "m", priority=4) is False  # not latched: tried again
     with pytest.raises(PageLostError):
