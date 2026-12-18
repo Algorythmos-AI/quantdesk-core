@@ -62,12 +62,14 @@ import contextlib
 import datetime as dt
 import fcntl
 import json
+import os
 import queue
 import re
 import secrets
 import threading
 import time
 import uuid
+import weakref
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -430,6 +432,19 @@ class _Page:
     claimed: set[str] = field(default_factory=set)  # channels whose own thread is spooling the page
 
 
+_INSTANCES: weakref.WeakSet[Alerts] = weakref.WeakSet()  # every live Alerts, for the fork hook
+
+
+def _after_fork_in_child() -> None:
+    """In a forked child, every `Alerts` copied from the parent becomes a new instance (`Alerts._after_fork`)."""
+    for a in list(_INSTANCES):
+        a._after_fork()
+
+
+if hasattr(os, "register_at_fork"):  # POSIX; elsewhere there is no fork to copy an instance id
+    os.register_at_fork(after_in_child=_after_fork_in_child)
+
+
 class Alerts:
     """Delivery on an ordered tuple of channels with a per-channel spool and per-channel latches under `root`.
 
@@ -483,7 +498,7 @@ class Alerts:
         quiet_http_logs()  # also for an injected client
         self._mu = threading.Lock()
         self._losses: set[str] = set()
-        self._raised: set[str] = set()  # lost pages already raised: one page raises once
+        self._raised: dict[str, None] = {}  # lost pages already raised, oldest first: one page raises once
         self._last_request: dict[str, float] = {}
         self._marked: set[str] = set()  # priority-5 pages this instance marked: `flush_and_check(exiting=True)`
         channels: list[Channel] = []
@@ -503,6 +518,16 @@ class Alerts:
         self.channels: tuple[Channel, ...] = tuple(channels)
         self._by_name: dict[str, Channel] = {c.name: c for c in channels}
         self.pushover_status = "configured" if pushover_target is not None else pushover_state
+        _INSTANCES.add(self)
+
+    def _after_fork(self) -> None:
+        """A forked child's copy is a different instance from its parent: a new id (or a sibling would take the
+        parent's markers as its own and leave no tombstone), a fresh lock (another thread may have held it at the
+        fork), and none of the parent's pages or losses (they are the parent's to raise)."""
+        self.instance = secrets.token_hex(8)
+        self._mu = threading.Lock()
+        self._marked = set()
+        self._losses = set()
 
     def __repr__(self) -> str:
         mode = "relay" if self.relay_url is not None else "direct"
@@ -752,8 +777,7 @@ class Alerts:
             with contextlib.suppress(Exception):  # a notice never raises and never raises a notice of its own
                 self._run_all(self._notice_page(failed, working))
         if lost:
-            with self._mu:
-                self._raised.add(page.id)
+            self._note_raised((page.id,))
             raise PageLostError()
         return status
 
@@ -871,15 +895,17 @@ class Alerts:
     def _take_losses(self) -> set[str]:
         """The ids of priority-5 pages found lost since the last call and not raised yet."""
         with self._mu:
-            ids, self._losses = self._losses - self._raised, set()
+            ids, self._losses = self._losses - self._raised.keys(), set()
         return ids
 
     def _note_raised(self, ids: Iterable[str]) -> None:
         """Remember pages already raised in this process (by this Alerts or its Pager), so none raises twice."""
         with self._mu:
-            self._raised |= set(ids)
-            if len(self._raised) > 4096:  # bounded: old ids cannot come back
-                self._raised = set(list(self._raised)[-1024:])
+            for i in ids:
+                self._raised.pop(i, None)
+                self._raised[i] = None  # the most recent last
+            if len(self._raised) > 4096:  # bounded: keep the most recent; old ids cannot come back
+                self._raised = dict.fromkeys(list(self._raised)[-1024:])
 
     def _raise_earlier(self) -> None:
         ids = self._take_losses()
@@ -970,6 +996,7 @@ class Alerts:
         except OSError:
             return out
         now = self._clock()
+        made: set[str] = set()  # tombstones this sweep made: never removed in the same pass
         for m in marks:
             raised, claim, instance = self._read_marker(m)  # an unreadable marker is a page we cannot prove was sent
             limit = P5_SEND_WITHIN_S + (P5_FALLBACK_GRACE_S if claim == "fallback" else 0.0)
@@ -978,40 +1005,69 @@ class Alerts:
                 continue
             try:
                 if instance is not None and instance != self.instance:
-                    m.rename(m.with_suffix(".taken"))  # its raising instance raises it too, if it still runs
+                    stone = m.with_suffix(".taken")
+                    m.rename(stone)  # the claim; its raising instance raises it too, if it still runs
+                    made.add(stone.name)
+                    self._stamp(stone, now)
                 else:
                     m.unlink()
             except OSError:
                 continue  # another caller claimed it
             out.append(m.stem)
-        out += self._taken_mine(now)
+        out += self._taken_mine(now, made)
         return out
 
-    def _taken_mine(self, now: float) -> list[str]:
+    @staticmethod
+    def _json(path: Path) -> dict[str, Any] | None:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        return data if isinstance(data, dict) else None
+
+    def _stamp(self, stone: Path, now: float) -> None:
+        """Record when a tombstone was taken (`taken`), written whole. A tombstone ages from that, never from the
+        page's own `raised`: a page raised long ago, or a corrupt `raised`, must not remove the stone at once."""
+        with contextlib.suppress(OSError):
+            _write_whole(stone, json.dumps({**(self._json(stone) or {}), "taken": now}))
+
+    def _taken_mine(self, now: float, made: set[str] | frozenset[str] = frozenset()) -> list[str]:
         """Collect this instance's tombstones (its pages another process claimed after the grace) and remove the
-        tombstones nobody collected within `TAKEN_KEEP_S` (their raising instance is gone)."""
+        tombstones nobody collected within `TAKEN_KEEP_S` of being taken (their raising instance is gone). A stone
+        made in this pass is never removed; one with no readable claim time is stamped now and aged from then."""
         out: list[str] = []
         try:
             stones = sorted(self._marks().glob("*.taken"))
         except OSError:
             return out
         for t in stones:
-            raised, _, instance = self._read_marker(t)
-            if instance == self.instance:
+            data = self._json(t)
+            if data is not None and data.get("instance") == self.instance:
                 with contextlib.suppress(OSError):
                     t.unlink()
                     out.append(t.stem)
-            elif not now - raised <= TAKEN_KEEP_S:
+                continue
+            if t.name in made:
+                continue
+            try:
+                taken = float((data or {})["taken"])
+            except (KeyError, TypeError, ValueError):
+                self._stamp(t, now)
+                continue
+            if now - taken > TAKEN_KEEP_S:
                 with contextlib.suppress(OSError):
                     t.unlink()
         return out
 
     def _unsent_mine(self) -> list[str]:
-        """The ids of priority-5 pages this instance marked whose marker is still there (sent on no channel and not
-        counted yet). The markers are left in place: another process still raises them after the grace."""
+        """The ids of priority-5 pages this instance raised that are not sent and not counted yet: its markers still
+        there, which are left in place (another process still raises them after the grace), and its tombstones (a
+        sibling took the marker meanwhile), which are collected, so a page is counted once either way."""
         with self._mu:
             ids = sorted(self._marked)
-        return [i for i in ids if self._is_marked(i)]
+        out = [i for i in ids if self._is_marked(i)]
+        out += self._taken_mine(self._clock())
+        return list(dict.fromkeys(out))
 
     # ---- spool, latches, refusal hold --------------------------------------------------------------------------------
 

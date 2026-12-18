@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import threading
+import warnings
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -636,3 +638,188 @@ def test_the_exit_check_remembers_every_unsent_page_past_1024(tmp_path: Path) ->
             a._unmark(page.id)  # sent: forgotten when the set is pruned
     assert set(a._unsent_mine()) == {p.id for i, p in enumerate(pages) if not i % 2}
     assert len(a._marked) < 1100  # pruned, but only of pages that were sent
+
+
+# ---- second review: the owning instance always learns of its own page ------------------------------------------------
+
+
+def _stone(root: Path) -> dict[str, Any]:
+    (t,) = _taken(root)
+    data: dict[str, Any] = json.loads(t.read_text())
+    return data
+
+
+def test_a_tombstone_outlives_the_sweep_that_made_it(tmp_path: Path) -> None:
+    """Review A: a marker raised more than `TAKEN_KEEP_S` ago was renamed to a tombstone and removed in the same
+    sweep, so its live, idle owner never raised it. A tombstone ages from when it was taken."""
+    clock = Clock()
+    w = Wire(tg=down)
+    owner = _spooled_p5(w, tmp_path, clock, JOBS)
+    clock.t += alerts_mod.TAKEN_KEEP_S + 1  # the owner idles a day; nobody swept meanwhile
+    with pytest.raises(PageLostError):
+        _alerts(w, tmp_path, clock, SERVICE).flush_and_check()
+    assert _stone(tmp_path)["taken"] == clock.t
+    _alerts(w, tmp_path, clock, SERVICE).flush_and_check()  # another sweep: young by its claim time, kept
+    assert len(_taken(tmp_path)) == 1
+    with pytest.raises(PageLostError):
+        owner.flush_and_check()
+
+
+def test_a_claimer_with_a_clock_ahead_leaves_the_tombstone(tmp_path: Path) -> None:
+    clock = Clock()
+    w = Wire(tg=down)
+    owner = _spooled_p5(w, tmp_path, clock, JOBS)
+    ahead = Clock(clock.t + alerts_mod.TAKEN_KEEP_S + 200)  # the claimer's wall clock jumped a day forward
+    with pytest.raises(PageLostError):
+        _alerts(w, tmp_path, ahead, SERVICE).flush_and_check()
+    _alerts(w, tmp_path, clock, SERVICE).flush_and_check()  # a sweep with the right time: the stone is kept
+    assert len(_taken(tmp_path)) == 1
+    with pytest.raises(PageLostError):
+        owner.flush_and_check(exiting=True)
+
+
+def test_a_tombstone_of_a_marker_with_a_corrupt_time_still_reaches_its_owner(tmp_path: Path) -> None:
+    """Review A (3): a valid instance with an unreadable `raised` is claimed at once; its tombstone is kept."""
+    clock = Clock()
+    w = Wire(tg=down)
+    owner = _spooled_p5(w, tmp_path, clock, JOBS)
+    (m,) = _marks(tmp_path)
+    m.write_text(json.dumps({**json.loads(m.read_text()), "raised": "x"}))
+    with pytest.raises(PageLostError):
+        _alerts(w, tmp_path, clock, SERVICE).flush_and_check()
+    _alerts(w, tmp_path, clock, SERVICE).flush_and_check()
+    assert len(_taken(tmp_path)) == 1
+    with pytest.raises(PageLostError):
+        owner.flush_and_check(exiting=True)
+
+
+def test_tombstones_age_from_their_claim_time(tmp_path: Path) -> None:
+    clock = Clock()
+    w = Wire(tg=down)
+    _spooled_p5(w, tmp_path, clock, JOBS)  # and the job dies
+    clock.t += ANY
+    with pytest.raises(PageLostError):
+        _alerts(w, tmp_path, clock, SERVICE).flush_and_check()
+    clock.t += alerts_mod.TAKEN_KEEP_S - 1
+    _alerts(w, tmp_path, clock, SERVICE).flush_and_check()
+    assert len(_taken(tmp_path)) == 1  # a day after it was taken, not after it was raised
+    clock.t += 2
+    _alerts(w, tmp_path, clock, SERVICE).flush_and_check()
+    assert _taken(tmp_path) == []
+
+    # a tombstone with no readable claim time is stamped when first seen, then aged from that
+    _marker(tmp_path, "f" * 32, {})
+    stone = tmp_path / "spool" / ".p5" / ("f" * 32 + ".json")
+    stone.rename(stone.with_suffix(".taken"))
+    _alerts(w, tmp_path, clock, SERVICE).flush_and_check()
+    assert _stone(tmp_path)["taken"] == clock.t
+    clock.t += alerts_mod.TAKEN_KEEP_S + 1
+    _alerts(w, tmp_path, clock, SERVICE).flush_and_check()
+    assert _taken(tmp_path) == []
+
+
+def test_the_exit_check_counts_a_page_a_sibling_took_mid_check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review exit-check race: a sibling renames the marker to a tombstone between the owner's flush and its count
+    of unsent pages. The owner still counts it, once."""
+    clock = Clock()
+    w = Wire(tg=down)
+    owner = _spooled_p5(w, tmp_path, clock, JOBS)
+    clock.t += OWN - 2  # the owner's own first claim is not due yet
+    sibling = _alerts(w, tmp_path, Clock(Clock().t + ANY), JOBS)  # a sibling whose sweep runs at 120 s
+    real = owner.flush
+
+    def flush_then_sibling() -> alerts_mod.Flushed:
+        out = real()
+        assert sibling._overdue()  # the sibling takes it right now
+        return out
+
+    monkeypatch.setattr(owner, "flush", flush_then_sibling)
+    with pytest.raises(PageLostError):
+        owner.flush_and_check(exiting=True)
+    monkeypatch.undo()
+    owner.flush_and_check(exiting=True)  # once
+    assert _marks(tmp_path) == [] and _taken(tmp_path) == []
+
+
+def test_a_tombstone_without_an_instance_is_nobodys_to_collect(tmp_path: Path) -> None:
+    """A tombstone whose instance cannot be read (corrupt) belongs to no live instance: its claimer raised the page.
+    No other process raises it again; it ages away."""
+    clock = Clock()
+    w = Wire(tg=down)
+    d = tmp_path / "spool" / ".p5"
+    d.mkdir(parents=True)
+    (d / ("a" * 32 + ".taken")).write_text(json.dumps({"raised": clock.t, "owner": JOBS, "taken": clock.t}))
+    (d / ("b" * 32 + ".taken")).write_text(json.dumps({"raised": clock.t, "instance": 7, "taken": clock.t}))
+    for owner in (JOBS, SERVICE, None):
+        _alerts(w, tmp_path, clock, owner).flush_and_check(exiting=True)
+    assert len(_taken(tmp_path)) == 2
+
+
+def _fork_reset(a: Alerts) -> None:
+    hook = getattr(alerts_mod, "_after_fork_in_child", None)
+    assert hook is not None, "no fork hook"
+    a._after_fork()
+
+
+def test_a_forked_child_never_shares_its_parents_instance_id(tmp_path: Path) -> None:
+    """Review 4: an `Alerts` made before `os.fork` gave every child the same instance id, so a sibling took a live
+    worker's marker as its own at 60 s and left no tombstone. The child gets a new id and forgets the parent's pages.
+    Here the child's copy is simulated: the fork hook's per-instance reset runs on an exact copy."""
+    clock = Clock()
+    w = Wire(tg=down)
+    parent = _spooled_p5(w, tmp_path, clock, JOBS)
+    child = _alerts(w, tmp_path, clock, JOBS)
+    child.instance, child._marked = parent.instance, set(parent._marked)  # what os.fork copies
+    _fork_reset(child)
+    assert child.instance != parent.instance and child._marked == set()
+    clock.t += OWN
+    child.flush_and_check(exiting=True)  # not the child's page, and not yet anyone's
+    assert len(_marks(tmp_path)) == 1
+    with pytest.raises(PageLostError):
+        parent.flush_and_check()
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="no os.fork on this platform")
+def test_a_real_fork_gives_the_child_a_new_instance_id(tmp_path: Path) -> None:
+    clock = Clock()
+    a = _spooled_p5(Wire(tg=down), tmp_path, clock, JOBS)
+    assert a._marked
+    r, wfd = os.pipe()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)  # fork with threads: the child only reports and exits
+        pid = os.fork()
+    if pid == 0:  # the child
+        try:
+            os.write(wfd, f"{a.instance} {len(a._marked)}".encode())
+        finally:
+            os._exit(0)
+    os.close(wfd)
+    got = os.read(r, 100).decode().split()
+    os.close(r)
+    os.waitpid(pid, 0)
+    assert got[0] != a.instance and len(got[0]) == 16 and got[1] == "0"
+    assert len(a._marked) == 1  # the parent keeps its id and its pages
+
+
+def test_the_raised_set_keeps_the_most_recent_ids(tmp_path: Path) -> None:
+    a = _alerts(Wire(tg=down), tmp_path, Clock(), JOBS)
+    for i in range(5000):
+        a._note_raised((f"id{i}",))
+    recent = {f"id{i}" for i in range(5000 - 1024, 5000)}
+    a._collect(recent)
+    assert a._take_losses() == set()  # every recent id is still known as raised
+    a.flush_and_check()
+
+
+def test_two_alerts_in_one_process_may_each_raise_one_page(tmp_path: Path) -> None:
+    """Accepted (fail closed): two `Alerts` of one role in one process are two instances; the one that did not raise
+    the page claims it after the grace, and the one that did raises it from the tombstone."""
+    clock = Clock()
+    w = Wire(tg=down)
+    a = _spooled_p5(w, tmp_path, clock, SERVICE)
+    b = _alerts(w, tmp_path, clock, SERVICE)
+    clock.t += ANY
+    with pytest.raises(PageLostError):
+        b.flush_and_check()
+    with pytest.raises(PageLostError):
+        a.flush_and_check()
