@@ -1034,3 +1034,18 @@ def test_a_spooled_copy_without_its_marker_never_stands_in_for_a_new_priority_5_
     assert a.fire("unprotected", "stop missing again", "m", priority=5)  # posted and spooled again, not "held"
     assert len(w.po_forms()) == 2 and len(_files(tmp_path, "pushover")) == 2
     assert len(list((tmp_path / "spool" / ".p5").glob("*.json"))) == 1  # the new page is under the 60 s rule
+
+
+@pytest.mark.parametrize("down_channel", ["pushover", "telegram"])
+def test_a_repeated_priority_5_page_with_one_channel_down_is_neither_lost_nor_duplicated(
+    tmp_path: Path, down_channel: str
+) -> None:
+    clock = Clock()
+    w = Wire(**{"po" if down_channel == "pushover" else "tg": lambda r: httpx.Response(503)})
+    a = w.alerts(tmp_path, clock)
+    assert a.fire("unprotected", "stop missing", "m", priority=5)  # one channel sent it, the other spooled it
+    a.fire("unprotected", "stop missing", "m", priority=5)  # the same alert again, same bucket
+    assert len(_files(tmp_path, down_channel)) == 1  # no second copy
+    assert not list((tmp_path / "spool" / ".p5").glob("*.json"))  # delivered: nothing under the 60 s rule
+    clock.t += 61
+    a.flush_and_check()  # no PAGE_LOST: the alert went out

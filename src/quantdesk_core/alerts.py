@@ -574,15 +574,16 @@ class Alerts:
             held = self._held(ch)
             if held and not p5:
                 return "refused"
+            if p5:  # before any IO: a process that dies mid-flush leaves the page under the 60 s rule
+                self._mark(page)
             if not held:  # a held channel retries nothing from its spool
                 self._collect(self._flush_channel(ch).lost_ids)
             if p5 and page.latch is not None:
                 if self._latched(ch, page.latch, True):  # the flush just delivered an earlier copy
                     return "suppressed"
-                if self._holds_latch(ch, page.latch):  # no second copy of a page the spool already holds
+                delivered = any(self._latched(c, page.latch, True) for c in page.channels if c != ch)
+                if self._holds_latch(ch, page.latch, marked=not delivered):  # no second copy of a waiting page
                     return "held"
-            if p5:
-                self._mark(page)
             out = chan.post(msg)
             self._note_request(ch)
             if out == "blocked":
@@ -613,6 +614,8 @@ class Alerts:
         sent = tuple(c for c in page.channels if page.outcomes.get(c) == "sent")
         if sent:
             status = "sent"
+        elif page.priority >= 5 and "suppressed" in outs:  # a channel sent this alert in this bucket: delivered
+            status = "suppressed"
         elif "spooled" in outs:
             status = "spooled"
         elif "suppressed" in outs or "held" in outs:  # taken earlier, or an earlier copy waits (its marker counts)
@@ -1028,16 +1031,17 @@ class Alerts:
             return False  # sent elsewhere, already counted, or claimed by another caller
         return True
 
-    def _holds_latch(self, ch: str, latch: str) -> bool:
-        """`ch`'s spool holds a priority-5 copy for `latch` that the 60 s rule still covers (its marker is there). A
-        copy without a marker (already counted lost, or never marked) never stands in for a new page."""
+    def _holds_latch(self, ch: str, latch: str, *, marked: bool) -> bool:
+        """`ch`'s spool holds a priority-5 copy for `latch`. With `marked`, only a copy the 60 s rule still covers (its
+        marker is there) counts: a copy without one (already counted lost, or sent elsewhere) stands in for a new page
+        only when another channel already sent the alert."""
         for f in self._files(ch):
             with contextlib.suppress(OSError, ValueError, AttributeError, TypeError):
                 held = json.loads(f.read_text(encoding="utf-8"))
                 if (
                     held.get("latch") == latch
                     and int(held.get("priority", 0)) >= 5
-                    and self._is_marked(str(held["id"]))
+                    and (not marked or self._is_marked(str(held["id"])))
                 ):
                     return True
         return False
