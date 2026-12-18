@@ -40,6 +40,13 @@ commit, vendor `contracts/` with its lock, and fail CI on drift. Tags: `v0.1.0` 
 renamed `Alerts.flush_and_check()` (it does network IO: a trading loop calls only `Pager`, whose `check()` touches
 memory only). A 0.2.0 flat priority-5 spool file is put under the 60 s rule from its own `at`. The contract schemas are
 unchanged.
+`0.3.1` (not tagged yet) adds `owner` to `Alerts` (`from_secrets`, `for_relay`, `for_relay_from_secrets` too): a stable
+role name (`^[a-z][a-z0-9-]{0,31}$`; anything else is a `ValueError`) for processes that share one alerts root. A
+priority-5 marker records its owner, and a process with an owner claims and raises only its own role's lost pages,
+unowned ones (0.3.0, a migrated 0.2.0 spool) and unreadable ones; another role's marker is left for that role, and a
+restarted process of the same role claims its predecessor's. Markers are written whole (temporary name, then rename).
+With an owner, `Pager.close` also counts a spooled priority-5 page that is still unsent as lost, and
+`Alerts.flush_and_check(exiting=True)` does the same for a job without a Pager. `owner=None` behaves as 0.3.0.
 
 ## Branches and releases
 
