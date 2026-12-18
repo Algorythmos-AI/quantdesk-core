@@ -13,7 +13,7 @@ cannot drift between services.
 | `quantdesk_core.clock` | `ny_now`, an injected broker calendar with coverage and half days (no weekday fallback, M4), expiry days (H8), `SkewMonitor`, strict macro rows (#725). |
 | `quantdesk_core.config` | `Environment` (only `live`), `base_url_for` (the one place for hosts, M1), secrets from `/run/secrets` files only. |
 | `quantdesk_core.kill` | `KillState` 1/2/3, `KillFiles` with a root file for every engine (#709); unreadable is on; clearing needs a reason code. |
-| `quantdesk_core.alerts`, `telegram`, `hc`, `sanitise` | Telegram pages (secret files `qd_telegram_bot_token`, `qd_telegram_chat_id`) and healthchecks.io pings; pages never carry a symbol, price or account number (#637). |
+| `quantdesk_core.alerts`, `telegram`, `pushover`, `hc`, `sanitise` | Pages on Telegram (every priority; required secret files `qd_telegram_bot_token`, `qd_telegram_chat_id`) and, for priorities 4 and 5, Pushover (decision D-031; optional secret files `qd_pushover_app_token`, `qd_pushover_user_key`, off when missing, malformed or holding the `__qd_absent__` marker), with a spool and dedupe latches per channel, a priority-5 page lost when no channel sent it within 60 s, and `probe()` for the 09:05 pager check; healthchecks.io pings. Pages never carry a symbol, price or account number (#637). |
 | `quantdesk_core.publish` | HMAC-SHA256 signed POSTs to quantdesk-api, and `verify` for the receiver. |
 
 ## Run
@@ -33,9 +33,11 @@ After changing a schema: `make contracts-write`, commit the lock in the same com
 Nothing deploys this repository on its own. CI publishes an image to `ghcr.io/algorythmos-ai/quantdesk-core` on
 `integration` and `main` (digest in the job summary), and a tag `v*` builds the wheel and the contracts bundle as
 release artifacts (Actions artifacts expire, so they are a record, not a distribution channel). Consumers pin the tag's
-commit, vendor `contracts/` with its lock, and fail CI on drift. Tags: `v0.1.0` = `bf506f0`, `v0.2.0` = `91eab81`. Since
-`v0.2.0`, `integration` (head `2f1a984` after #4) has changed only docs, the mutation config and tests: the library
-code in `src/` and the contract schemas are the same as the tag.
+commit, vendor `contracts/` with its lock, and fail CI on drift. Tags: `v0.1.0` = `bf506f0`, `v0.2.0` = `91eab81`.
+`0.3.0` (not tagged yet) changes `alerts` and adds `pushover`: Pushover beside Telegram, per-channel spool folders
+(`spool/<channel>/`; 0.2.0's flat spool is read as Telegram's, or the relay's), per-channel latches, `flush()` returning
+`Flushed` instead of a count, and a relay 503 `PAGE_LOST` on a priority-5 page raising `PageLostError`. The contract
+schemas are unchanged.
 
 ## Branches and releases
 

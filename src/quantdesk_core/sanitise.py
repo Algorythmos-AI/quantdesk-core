@@ -1,7 +1,7 @@
-"""What a page (Telegram, healthchecks.io) may carry, and the scrubber that enforces it (#637).
+"""What a page (Telegram, Pushover, healthchecks.io) may carry, and the scrubber that enforces it (#637).
 
-A page leaves our hosts: Telegram keeps every message on its servers, shows it on a locked phone's screen, and gives
-it to anyone who holds the bot token. So a page is built from fixed words in the code plus values that went through a
+A page leaves our hosts: Telegram and Pushover keep every message on their servers, show it on a locked phone's
+screen, and give it to anyone who holds the bot token or the application token and user key. So a page is built from fixed words in the code plus values that went through a
 guard here (counts, closed-set words, reason codes, dates, times, R and %). `scrub` is the last line of defence and
 removes anything that looks like:
 
