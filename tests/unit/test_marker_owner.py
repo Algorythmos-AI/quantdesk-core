@@ -1,4 +1,5 @@
-"""Core 0.3.1: a process claims only the priority-5 markers of its own role (`owner`). Several processes share one
+"""Core 0.3.1: the instance that raised a priority-5 page gets first claim on its lost-page marker; any other process
+(another role, or another instance of the same role) claims it only after a grace (`owner`). Several processes share one
 alerts root (a service and its jobs; the api's requests, flush thread and jobs); a process that claimed another's lost
 page used to raise it in the wrong process while the page's owner kept its gate open. Test values only; no network."""
 
@@ -32,6 +33,8 @@ from tests.unit.test_pushover import (
 )
 
 SERVICE, JOBS = "md-service", "md-jobs"
+OWN = alerts_mod.P5_SEND_WITHIN_S + 1  # the raising instance claims its own marker
+ANY = alerts_mod.P5_SEND_WITHIN_S + alerts_mod.P5_FALLBACK_GRACE_S + 1  # anyone claims it
 
 
 def _alerts(w: Wire, root: Path, clock: Clock, owner: str | None, *, pushover: bool = False) -> Alerts:
@@ -59,6 +62,11 @@ def _marker(root: Path, name: str, body: Any) -> Path:
     return p
 
 
+def _taken(root: Path) -> list[Path]:
+    d = root / "spool" / ".p5"
+    return sorted(d.glob("*.taken")) if d.is_dir() else []
+
+
 def _spooled_p5(w: Wire, root: Path, clock: Clock, owner: str | None) -> Alerts:
     """An Alerts of `owner` whose priority-5 page went out on no channel (Telegram down): spooled and marked."""
     a = _alerts(w, root, clock, owner)
@@ -69,15 +77,17 @@ def _spooled_p5(w: Wire, root: Path, clock: Clock, owner: str | None) -> Alerts:
 # ---- the named tests ----------------------------------------------------------------------------------------------------
 
 
-def test_a_process_never_claims_another_roles_lost_page(tmp_path: Path) -> None:
+def test_a_process_leaves_another_roles_lost_page_to_its_owner_first(tmp_path: Path) -> None:
     clock = Clock()
     w = Wire(tg=down)  # down for both, so the service cannot deliver the job's page from the shared spool either
     service = _alerts(w, tmp_path, clock, SERVICE)
     job = _spooled_p5(w, tmp_path, clock, JOBS)
     (marker,) = _marks(tmp_path)
-    assert json.loads(marker.read_text())["owner"] == JOBS  # the marker names its role
-    clock.t += 61
-    service.flush_and_check()  # the job's page, overdue: not the service's to claim
+    body = json.loads(marker.read_text())
+    assert body["owner"] == JOBS and body["instance"] == job.instance  # the marker names its role and instance
+    assert len(job.instance) == 16 and job.instance != service.instance
+    clock.t += OWN
+    service.flush_and_check()  # the job's page, overdue: the job's first, not the service's yet
     assert service.flush().lost == 0
     assert service.notify("summary", "m", priority=2) is False  # a new page (`_deliver`) claims nothing either
     assert _marks(tmp_path) == [marker]  # left for the job's role
@@ -87,16 +97,16 @@ def test_a_process_never_claims_another_roles_lost_page(tmp_path: Path) -> None:
     assert _marks(tmp_path) == []
 
 
-def test_a_process_never_claims_another_roles_lost_page_through_the_pager_sweep(tmp_path: Path) -> None:
+def test_a_process_leaves_another_roles_lost_page_to_its_owner_first_through_the_pager_sweep(tmp_path: Path) -> None:
     clock = Clock()
     w = Wire(tg=down)
     service = Pager(_alerts(w, tmp_path, clock, SERVICE), tick_s=0.01, flush_every_s=0.01)
-    _spooled_p5(w, tmp_path, clock, JOBS)
-    clock.t += 61
+    job_alerts = _spooled_p5(w, tmp_path, clock, JOBS)
+    clock.t += OWN
     threading.Event().wait(0.2)  # many watchdog sweeps
     service.check()
     assert service.lost == 0 and len(_marks(tmp_path)) == 1
-    job = Pager(_alerts(w, tmp_path, clock, JOBS), tick_s=0.01)  # the job's role sweeps
+    job = Pager(job_alerts, tick_s=0.01)  # the job's own instance sweeps
     assert _wait(lambda: job.lost == 1)
     with pytest.raises(PageLostError):
         job.check()
@@ -105,18 +115,21 @@ def test_a_process_never_claims_another_roles_lost_page_through_the_pager_sweep(
     assert service.lost == 0
 
 
-def test_a_restarted_process_claims_its_predecessors_lost_page(tmp_path: Path) -> None:
+def test_a_restarted_process_raises_its_predecessors_page_after_the_grace(tmp_path: Path) -> None:
+    """A restarted service is a new instance: it raises its predecessor's lost page at 120 s, not 60 s."""
     clock = Clock()
     w = Wire(tg=down)
     _spooled_p5(w, tmp_path / "flush", clock, SERVICE)  # then the process dies
-    _alerts(w, tmp_path / "flush", clock, JOBS)  # another role starts meanwhile: never matters
     restarted = _alerts(w, tmp_path / "flush", clock, SERVICE)  # a new instance of the same role
-    clock.t += 61
+    clock.t += OWN
+    restarted.flush_and_check()  # inside the grace: the predecessor had first claim
+    assert len(_marks(tmp_path / "flush")) == 1
+    clock.t = Clock().t + ANY
     with pytest.raises(PageLostError):
         restarted.flush_and_check()
 
     _spooled_p5(w, tmp_path / "pager", clock, SERVICE)
-    clock.t += 61
+    clock.t += ANY
     p = Pager(_alerts(w, tmp_path / "pager", clock, SERVICE), tick_s=0.01)
     assert _wait(lambda: p.lost == 1)
     with pytest.raises(PageLostError):
@@ -133,7 +146,10 @@ def test_without_an_owner_every_marker_is_claimed_as_before(tmp_path: Path) -> N
     clock.t += 61
     flushed = plain.flush()  # no owner: claims every overdue marker, its own and the job's, as in 0.3.0
     assert flushed.lost == 2 and _marks(tmp_path) == []
-    job.flush_and_check()  # already claimed: one page raises in one process
+    assert len(_taken(tmp_path)) == 1  # the job's marker was taken, leaving a tombstone for the job
+    with pytest.raises(PageLostError):
+        job.flush_and_check()  # so the job, which raised it, raises it too
+    job.flush_and_check()
 
     # and without an owner the Pager's close is unchanged: a spooled page inside its 60 s is left to the sweep
     p = Pager(_alerts(w, tmp_path / "pager", clock, None), tick_s=0.01)
@@ -209,21 +225,13 @@ def test_a_good_owner_name_is_kept(tmp_path: Path, good: str) -> None:
     ids=repr,
 )
 def test_an_unreadable_marker_is_claimed_at_once_by_a_role_owned_process(tmp_path: Path, body: Any) -> None:
-    """Fail closed: a marker nobody can read is a page nobody can prove was sent, so the first process to sweep it
-    raises it, whatever its role. A readable owner with an unreadable time stays that owner's (and is overdue)."""
+    """Fail closed: a marker nobody can read, or whose time nobody can read, is a page nobody can prove was sent, so
+    the first process to sweep it raises it, whatever its role and with no grace."""
     w, clock = Wire(tg=down), Clock()
     _marker(tmp_path, "c" * 32, body)
-    owned_by_jobs = isinstance(body, dict) and body.get("owner") == JOBS
-    service = _alerts(w, tmp_path, clock, SERVICE)
-    if owned_by_jobs:
-        service.flush_and_check()  # a well-formed other role: never the service's
-        assert len(_marks(tmp_path)) == 1
-        with pytest.raises(PageLostError):
-            _alerts(w, tmp_path, clock, JOBS).flush_and_check()  # overdue at once for its own role
-    else:
-        with pytest.raises(PageLostError):
-            service.flush_and_check()  # no 60 s wait: an unreadable time is overdue
-    assert _marks(tmp_path) == []
+    with pytest.raises(PageLostError):
+        _alerts(w, tmp_path, clock, SERVICE).flush_and_check()  # no wait: an unreadable time is overdue
+    assert _marks(tmp_path) == [] and _taken(tmp_path) == []
 
 
 @pytest.mark.parametrize("owner", [5, "Bad Name", "md-service\n", "", None, ["md-jobs"]], ids=repr)
@@ -280,13 +288,15 @@ def test_a_page_is_never_held_behind_another_roles_spooled_copy(tmp_path: Path) 
     with pytest.raises(PageLostError):
         job.flush_and_check()
 
-    # its own role's waiting copy still holds a repeat, as before
+    # nor behind a sibling of its own role (it would get first claim); only its own instance's copy holds a repeat
     root = tmp_path / "own"
     w2 = Wire(tg=lambda r: httpx.Response(403, json={"ok": False}), po=lambda r: httpx.Response(503))
     a = _alerts(w2, root, clock, SERVICE, pushover=True)
     assert a.fire("unprotected", "stop missing", "m", priority=5)
-    assert not _alerts(w2, root, clock, SERVICE, pushover=True).fire("unprotected", "again", "m", priority=5)  # held
-    assert len(w2.po_forms()) == 1 and len(_marks(root)) == 1
+    assert _alerts(w2, root, clock, SERVICE, pushover=True).fire("unprotected", "again", "m", priority=5)  # posted
+    assert len(w2.po_forms()) == 2 and len(_marks(root)) == 2
+    assert not a.fire("unprotected", "once more", "m", priority=5)  # held behind its own copy
+    assert len(w2.po_forms()) == 2 and len(_marks(root)) == 2
 
 
 def test_relay_roles_claim_only_their_own_markers(tmp_path: Path) -> None:
@@ -302,11 +312,13 @@ def test_relay_roles_claim_only_their_own_markers(tmp_path: Path) -> None:
     (marker,) = _marks(tmp_path)
     assert json.loads(marker.read_text())["owner"] == "exec-gateway"
     jobs = relay("exec-jobs", offline)
-    clock.t += 61
+    restarted = relay("exec-gateway", offline)
+    clock.t += OWN
     jobs.flush_and_check()
+    restarted.flush_and_check()  # a new instance: the grace applies to it too
     assert _marks(tmp_path) == [marker] and len(_files(tmp_path, "relay")) == 1
     with pytest.raises(PageLostError):
-        relay("exec-gateway", offline).flush_and_check()  # the gateway, restarted
+        gateway.flush_and_check()  # the instance that raised it, first
     lost = httpx.Response(503, json={"error": "PAGE_LOST"})
     with pytest.raises(PageLostError):  # a relay PAGE_LOST is still a loss at once, owner or not
         relay("exec-gateway", lambda r: lost).notify("stop missing", "m", priority=5)
@@ -328,7 +340,7 @@ def test_pager_close_raises_for_its_own_spooled_unsent_page(tmp_path: Path) -> N
     with pytest.raises(PageLostError):
         p.close(5)
     assert p.lost == 1 and len(_marks(tmp_path)) == 1
-    clock.t += 61
+    clock.t += ANY
     with pytest.raises(PageLostError):  # the next run of the role raises it again: twice is safe, never is not
         _alerts(w, tmp_path, clock, JOBS).flush_and_check()
 
@@ -391,18 +403,17 @@ def test_a_marker_is_never_seen_half_written(tmp_path: Path, monkeypatch: pytest
         job.flush_and_check()
 
 
-def test_a_page_held_behind_its_roles_waiting_copy_is_counted_at_exit(tmp_path: Path) -> None:
-    """A repeat held behind an earlier copy of its own role (from a process that has exited) relies on that copy's
-    marker. The exit check of the process that held it counts that copy too, or nobody would until the role ran
-    again."""
+def test_a_page_held_behind_an_unowned_waiting_copy_is_counted_at_exit(tmp_path: Path) -> None:
+    """A repeat held behind an earlier unowned copy (from a process with no owner that has exited) relies on that
+    copy's marker. The exit check of the process that held it counts that copy too."""
     clock = Clock()
 
     def wire() -> Wire:
         return Wire(tg=lambda r: httpx.Response(403, json={"ok": False}), po=lambda r: httpx.Response(503))
 
     w = wire()
-    assert _alerts(w, tmp_path, clock, JOBS, pushover=True).fire("unprotected", "stop missing", "m", priority=5)
-    clock.t += 2  # that run exits; the next run of the role fires the same alert in the same bucket
+    assert _alerts(w, tmp_path, clock, None, pushover=True).fire("unprotected", "stop missing", "m", priority=5)
+    clock.t += 2  # that run exits; a role-owned process fires the same alert in the same bucket
     p = Pager(_alerts(w, tmp_path, clock, JOBS, pushover=True), tick_s=0.01)
     p.fire("unprotected", "stop missing", "m", priority=5)
     assert _wait(lambda: not p._open)  # settled: held behind the earlier copy
@@ -412,8 +423,216 @@ def test_a_page_held_behind_its_roles_waiting_copy_is_counted_at_exit(tmp_path: 
 
     root = tmp_path / "alerts"
     w2 = wire()
-    assert _alerts(w2, root, clock, JOBS, pushover=True).fire("unprotected", "stop missing", "m", priority=5)
+    assert _alerts(w2, root, clock, None, pushover=True).fire("unprotected", "stop missing", "m", priority=5)
     job = _alerts(w2, root, clock, JOBS, pushover=True)
     assert not job.fire("unprotected", "stop missing", "m", priority=5)  # held
     with pytest.raises(PageLostError):
         job.flush_and_check(exiting=True)
+
+
+# ---- first claim and the grace (review F1, F2) -----------------------------------------------------------------------
+
+
+def test_the_owner_instance_raises_its_own_page_first_at_60_s(tmp_path: Path) -> None:
+    clock = Clock()
+    w = Wire(tg=down)
+    job = _spooled_p5(w, tmp_path, clock, JOBS)
+    sibling, service = _alerts(w, tmp_path, clock, JOBS), _alerts(w, tmp_path, clock, SERVICE)
+    clock.t += alerts_mod.P5_SEND_WITHIN_S - 1
+    job.flush_and_check()  # inside 60 s
+    clock.t += 2
+    sibling.flush_and_check()
+    service.flush_and_check()
+    with pytest.raises(PageLostError):
+        job.flush_and_check()  # at 60 s, by the instance that raised it
+    clock.t += ANY
+    sibling.flush_and_check()  # claimed and raised once: nobody raises it again
+    service.flush_and_check()
+    assert _marks(tmp_path) == [] and _taken(tmp_path) == []
+
+
+def test_a_dead_jobs_lost_page_is_raised_by_another_role_after_the_grace(tmp_path: Path) -> None:
+    """Review F1: a job that spooled a priority-5 page and died without its exit check (killed, out of memory, or a
+    PageLostError it let propagate). The service on the same root raises it once the grace is over."""
+    clock = Clock()
+    w = Wire(tg=down)
+    job = _spooled_p5(w, tmp_path, clock, JOBS)
+    del job  # killed: no close, no exiting=True
+    service = Pager(_alerts(w, tmp_path, clock, SERVICE), tick_s=0.01, flush_every_s=0.01)
+    clock.t += OWN
+    threading.Event().wait(0.1)
+    service.check()  # the job's first claim
+    assert service.lost == 0
+    clock.t += alerts_mod.P5_FALLBACK_GRACE_S
+    assert _wait(lambda: service.lost == 1)
+    with pytest.raises(PageLostError):
+        service.check()
+    service.close(5)
+    assert _marks(tmp_path) == []
+
+    # the common path: notify raises for an earlier page while the new page is spooled, and the job lets it propagate
+    root = tmp_path / "propagated"
+    job2 = _alerts(w, root, clock, JOBS)
+    assert job2.notify("a", "m", priority=5) is False
+    clock.t += OWN
+    with pytest.raises(PageLostError):
+        job2.notify("b", "m", priority=5)  # raises for page a; page b is spooled and marked; the job dies here
+    assert len(_marks(root)) == 1
+    svc = _alerts(w, root, clock, SERVICE)
+    clock.t += OWN
+    svc.flush_and_check()  # page b is inside its owner's first claim
+    clock.t += alerts_mod.P5_FALLBACK_GRACE_S
+    with pytest.raises(PageLostError):
+        svc.flush_and_check()
+    assert _marks(root) == []
+
+
+def test_a_sibling_of_the_same_role_leaves_a_live_instances_page_to_it_until_the_grace(tmp_path: Path) -> None:
+    """Review F2: two concurrent jobs of one role. The sibling no longer swallows the live instance's loss."""
+    clock = Clock()
+    w = Wire(tg=down)
+    job1 = _spooled_p5(w, tmp_path, clock, JOBS)
+    job2 = _alerts(w, tmp_path, clock, JOBS)
+    clock.t += OWN
+    job2.flush_and_check()  # job1's page: job1's to raise first
+    assert len(_marks(tmp_path)) == 1
+    with pytest.raises(PageLostError):
+        job1.flush_and_check()
+    job1.flush_and_check(exiting=True)  # once
+    job2.flush_and_check()
+
+
+def test_an_owner_whose_page_was_claimed_after_the_grace_still_raises_it(tmp_path: Path) -> None:
+    """A live instance that did not sweep within the grace loses first claim, never the page: the process that
+    claims it leaves a tombstone, and the owner instance raises the page at its next check or at its exit."""
+    clock = Clock()
+    w = Wire(tg=down)
+    job1 = _spooled_p5(w, tmp_path, clock, JOBS)
+    service = _alerts(w, tmp_path, clock, SERVICE)
+    clock.t += ANY
+    with pytest.raises(PageLostError):
+        service.flush_and_check()  # after the grace: anyone
+    assert _marks(tmp_path) == [] and len(_taken(tmp_path)) == 1
+    with pytest.raises(PageLostError):
+        job1.flush_and_check()  # the owner still learns of it
+    job1.flush_and_check()  # once
+    assert _taken(tmp_path) == []  # the owner removed its tombstone
+
+    # and the exit check counts it too
+    root = tmp_path / "exit"
+    job2 = _spooled_p5(w, root, clock, JOBS)
+    clock.t += ANY
+    with pytest.raises(PageLostError):
+        _alerts(w, root, clock, JOBS).flush_and_check()  # a sibling, after the grace
+    with pytest.raises(PageLostError):
+        job2.flush_and_check(exiting=True)
+
+    # a tombstone nobody collects (its owner died) is swept away after a day
+    root = tmp_path / "old"
+    _spooled_p5(w, root, clock, JOBS)
+    clock.t += ANY
+    with pytest.raises(PageLostError):
+        _alerts(w, root, clock, SERVICE).flush_and_check()
+    assert len(_taken(root)) == 1
+    clock.t += alerts_mod.TAKEN_KEEP_S + 1
+    _alerts(w, root, clock, SERVICE).flush_and_check()
+    assert _taken(root) == []
+
+
+def test_a_backward_clock_step_still_makes_another_instances_marker_overdue(tmp_path: Path) -> None:
+    clock = Clock()
+    w = Wire(tg=down)
+    _spooled_p5(w, tmp_path, clock, JOBS)
+    clock.t -= 3600  # the wall clock steps back an hour: the marker is "raised in the future"
+    with pytest.raises(PageLostError):
+        _alerts(w, tmp_path, clock, SERVICE).flush_and_check()
+
+
+def test_another_roles_refused_page_is_raised_by_its_owner_or_after_the_grace_by_anyone(tmp_path: Path) -> None:
+    """Review F3: the service's flush meets the job's spooled page and sees it refused. The job raises it within 60 s
+    of raising it; if the job is gone, anyone raises it after 120 s."""
+    clock = Clock()
+    w = Wire(tg=down)
+    job = _spooled_p5(w, tmp_path, clock, JOBS)
+    w.tg_handler = lambda r: httpx.Response(403, json={"ok": False})
+    clock.t += 2
+    service = _alerts(w, tmp_path, clock, SERVICE)
+    assert service.flush().lost == 0 and len(_marks(tmp_path)) == 1
+    clock.t += OWN - 2
+    with pytest.raises(PageLostError):
+        job.flush_and_check()
+
+    root = tmp_path / "gone"
+    w2 = Wire(tg=down)
+    _spooled_p5(w2, root, clock, JOBS)  # and the job dies
+    w2.tg_handler = lambda r: httpx.Response(403, json={"ok": False})
+    svc = _alerts(w2, root, clock, SERVICE)
+    assert svc.flush().lost == 0
+    clock.t += ANY
+    with pytest.raises(PageLostError):
+        svc.flush_and_check()
+
+
+def test_pager_close_and_a_later_flush_and_check_raise_one_page_once(tmp_path: Path) -> None:
+    clock = Clock()
+    w = Wire(tg=down)
+    a = _alerts(w, tmp_path, clock, SERVICE)
+    p = Pager(a, tick_s=0.01)
+    p.fire("stop", "stop missing", "m", priority=5)
+    assert _wait(lambda: len(_files(tmp_path, "telegram")) == 1 and not p._open)
+    with pytest.raises(PageLostError):
+        p.close(5)
+    clock.t += OWN
+    a.flush_and_check()  # the same Alerts, the same page: already raised in this process
+    a.flush_and_check(exiting=True)
+    assert _marks(tmp_path) == []
+
+
+def test_an_exit_check_counts_a_page_still_unsent_at_exit_even_if_delivered_later(tmp_path: Path) -> None:
+    """Review scenario: the exit check cannot know that another process will deliver the page from the shared spool
+    a moment later. It raises (fail closed); a false alarm at exit is the accepted cost."""
+    clock = Clock()
+    w = Wire(tg=down)
+    job = _spooled_p5(w, tmp_path, clock, JOBS)
+    with pytest.raises(PageLostError):
+        job.flush_and_check(exiting=True)
+    w.tg_handler = lambda r: httpx.Response(200, json={"ok": True})
+    _alerts(w, tmp_path, clock, SERVICE).flush()
+    assert _marks(tmp_path) == []  # delivered after the job raised
+
+
+# ---- the two mutants the first suite let live --------------------------------------------------------------------------
+
+
+def test_a_migrated_marker_is_never_seen_half_written(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = Clock(dt.datetime.now(dt.UTC).timestamp())
+    w = Wire(tg=down)
+    _flat(tmp_path, "00000000000000000001-e.json", 5)  # core 0.2.0's flat spool, raised now
+    migrating, other = _alerts(w, tmp_path, clock, SERVICE), _alerts(w, tmp_path, clock, JOBS)
+    monkeypatch.setattr(other, "_migrate", lambda: None)  # the other sweep only reads the markers
+    seen: list[list[str]] = []
+    real = Path.write_text
+
+    def torn(self: Path, data: str, *args: Any, **kwargs: Any) -> int:
+        if self.parent.name == ".p5" and not seen:
+            real(self, data[: len(data) // 2], *args, **kwargs)
+            seen.append(other._overdue())
+        return real(self, data, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "write_text", torn)
+    migrating.flush_and_check()  # migrates the flat page, writing its unowned marker
+    monkeypatch.undo()
+    assert seen == [[]]  # nothing half-written was there to claim
+    assert len(_marks(tmp_path)) == 1
+
+
+def test_the_exit_check_remembers_every_unsent_page_past_1024(tmp_path: Path) -> None:
+    clock = Clock()
+    a = _alerts(Wire(tg=down), tmp_path, clock, JOBS)
+    pages = [a._new_page("t", "m", 5, f"k{i}", latch=None) for i in range(1100)]
+    for i, page in enumerate(pages):
+        a._mark(page)
+        if i % 2:
+            a._unmark(page.id)  # sent: forgotten when the set is pruned
+    assert set(a._unsent_mine()) == {p.id for i, p in enumerate(pages) if not i % 2}
+    assert len(a._marked) < 1100  # pruned, but only of pages that were sent

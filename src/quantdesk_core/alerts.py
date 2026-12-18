@@ -44,11 +44,14 @@ the 2026-12-05 decision "Telegram replaces ntfy, no fallback". ntfy stays remove
     than the one before, so the api never sees a replay. A 503 whose error is `PAGE_LOST` on a priority-5 page is a
     loss, not a spool: the api could neither deliver nor spool it. Unset means direct.
   * Owner (core 0.3.1). Several processes may share one root (a service and its jobs; the api's requests, its flush
-    thread and its jobs). Each passes `owner`, a stable role name (`md-service`, `md-jobs`), never a process or
-    instance id: a restarted process of the same role claims its predecessor's unsent pages. The 60 s marker of a
-    priority-5 page records its owner, and a process claims (and raises) only the markers of its own role, unowned
-    ones (core 0.3.0, a migrated 0.2.0 spool) and unreadable ones; another role's marker is left for that role's next
-    sweep. `owner=None` claims every marker, as in 0.3.0.
+    thread and its jobs). Each passes `owner`, a stable role name (`md-service`, `md-jobs`). The 60 s marker of a
+    priority-5 page records the role and a random id of the `Alerts` instance that raised it (`instance`, memory only,
+    never logged or paged). That instance has first claim: it raises the page once it is `P5_SEND_WITHIN_S` overdue.
+    Any other process (another role, a sibling or a restarted successor of the same role) claims it only after a
+    further `P5_FALLBACK_GRACE_S` (120 s after it was raised), so someone always raises it, and leaves a tombstone
+    (`<id>.taken`) from which the raising instance, if it still runs, raises it too. Unowned markers (core 0.3.0, a
+    migrated 0.2.0 spool) and malformed ones are claimed by anyone at 60 s, unreadable ones at once. `owner=None`
+    writes the 0.3.0 marker and claims every marker at 60 s, as in 0.3.0.
 
 Priorities: 5 trading-critical (unprotected position, latch, journal failure) · 4 job failed · 3 refusal · 2 summary.
 """
@@ -61,6 +64,7 @@ import fcntl
 import json
 import queue
 import re
+import secrets
 import threading
 import time
 import uuid
@@ -107,6 +111,8 @@ REPAGE_S: Final = 1800  # a key that keeps firing pages again every 30 minutes (
 KEEP_BUCKETS: Final = 96  # latches older than two days are pruned
 KEY_MAX: Final = 80
 P5_SEND_WITHIN_S: Final = 60.0  # a priority-5 page sent on no channel this long after it was raised is lost (R3)
+P5_FALLBACK_GRACE_S: Final = 60.0  # after the raising instance's first claim, any process claims its marker
+TAKEN_KEEP_S: Final = 86400.0  # a tombstone its raising instance never collected is removed after a day
 REFUSED_HOLD_S: Final = 300.0  # after a token or user refusal, Pushover sends no page below priority 5 for this long
 JOIN_TIMEOUT_S: Final = 2 * SEND_TIMEOUT_S  # a direct send waits at most this for a channel, then spools for it
 FUTURE_SLACK_S: Final = 5.0  # a stored time further ahead than this is a clock step, never "not yet"
@@ -458,6 +464,7 @@ class Alerts:
 
         `owner` is the role name of the process (see the module notes); ValueError when it is not one."""
         self.owner = _role(owner)
+        self.instance = secrets.token_hex(8)  # not a secret: tells this instance's markers from a sibling's
         self.root = root
         self.relay_url = internal_relay_url(relay_url) if relay_url is not None else None
         if self.relay_url is None and telegram is None:
@@ -807,8 +814,10 @@ class Alerts:
         page. Never from a trading loop.
 
         `exiting=True` is a job's last call: every priority-5 page this instance raised that is still unsent counts as
-        lost now, even inside its 60 s, because no later sweep of this process will see it. Its marker stays, so the
-        next process of the same role raises it again if it is still unsent."""
+        lost now, even inside its 60 s, because no later sweep of this process will see it. Its marker stays, so
+        another process raises it again after the grace if it is still unsent. Call it after this instance's other
+        senders (threads, a Pager) have stopped: a page still being posted then counts as lost too, a false alarm in
+        the fail-closed direction, where excluding it would let a send that never finishes go uncounted."""
         self._collect(self.flush().lost_ids)
         if exiting:
             self._collect(self._unsent_mine())
@@ -865,13 +874,17 @@ class Alerts:
             ids, self._losses = self._losses - self._raised, set()
         return ids
 
+    def _note_raised(self, ids: Iterable[str]) -> None:
+        """Remember pages already raised in this process (by this Alerts or its Pager), so none raises twice."""
+        with self._mu:
+            self._raised |= set(ids)
+            if len(self._raised) > 4096:  # bounded: old ids cannot come back
+                self._raised = set(list(self._raised)[-1024:])
+
     def _raise_earlier(self) -> None:
         ids = self._take_losses()
         if ids:
-            with self._mu:
-                self._raised |= ids
-                if len(self._raised) > 4096:  # bounded: old ids cannot come back
-                    self._raised = set(list(self._raised)[-1024:])
+            self._note_raised(ids)
             raise PageLostError()
 
     # ---- the 60 s marker of a priority-5 page ----------------------------------------------------------------------
@@ -886,7 +899,7 @@ class Alerts:
             page.marked = False
         body: dict[str, Any] = {"raised": page.raised}
         if self.owner is not None:
-            body["owner"] = self.owner
+            body["owner"], body["instance"] = self.owner, self.instance
         try:
             self._marks().mkdir(parents=True, exist_ok=True)
             _write_whole(self._marks() / f"{page.id}.json", json.dumps(body))
@@ -908,34 +921,48 @@ class Alerts:
     def _is_marked(self, page_id: str) -> bool:
         return (self._marks() / f"{page_id}.json").is_file()
 
-    def _read_marker(self, path: Path) -> tuple[float, bool]:
-        """(raised, mine) for one marker. `mine` is False only when this instance has an owner and the marker names
-        another well-formed role: that role claims it. An unreadable marker, or one with no owner or a malformed one,
-        is mine (fail closed: a page nobody can prove was sent must be raised by someone). An unreadable time is
-        `-inf`, overdue at once."""
+    def _read_marker(self, path: Path) -> tuple[float, str, str | None]:
+        """(raised, claim, instance) for one marker. `claim` says who may take it now:
+
+          * `own`: this instance raised it; it claims it at 60 s.
+          * `first`: anyone claims it at 60 s, as in 0.3.0: this instance has no owner, or the marker has no owner or a
+            malformed one (core 0.3.0, a migrated 0.2.0 spool), or cannot be read at all.
+          * `fallback`: another instance raised it (another role, or a sibling or predecessor of this role); this
+            instance claims it only after the grace, so the raising instance has first claim.
+
+        An unreadable marker, or an unreadable time, is `-inf`: overdue at once for everyone (fail closed: a page
+        nobody can prove was sent must be raised by someone). `instance` is the raising instance's id, if any."""
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            return float("-inf"), True
+            return float("-inf"), "first", None
         if not isinstance(data, dict):
-            return float("-inf"), True
-        owner = data.get("owner")
-        mine = (
-            self.owner is None
-            or not isinstance(owner, str)
-            or ROLE_PATTERN.fullmatch(owner) is None
-            or owner == self.owner
-        )
+            return float("-inf"), "first", None
         try:
             raised = float(data["raised"])
         except (KeyError, TypeError, ValueError):
             raised = float("-inf")
-        return raised, mine
+        owner, inst = data.get("owner"), data.get("instance")
+        instance = inst if isinstance(inst, str) else None
+        if self.owner is None or not isinstance(owner, str) or ROLE_PATTERN.fullmatch(owner) is None:
+            claim = "first"
+        elif owner == self.owner and instance == self.instance:
+            claim = "own"
+        else:
+            claim = "fallback"
+        return raised, claim, instance
+
+    def _may_claim_now(self, path: Path) -> bool:
+        """This instance may take the marker at once (a refused page, a copy that holds a repeat): its own, or one
+        anyone may claim. A marker another instance raised stays for that instance's first claim."""
+        return self._read_marker(path)[1] != "fallback"
 
     def _overdue(self) -> list[str]:
-        """The ids of priority-5 pages sent on no channel within 60 s of being raised. Each is claimed (its marker
-        removed) by exactly one caller, so it is counted once; with an owner, only markers of this role (or unowned or
-        unreadable ones) are claimed."""
+        """The ids of priority-5 pages sent on no channel in time: this instance's own and unowned ones 60 s after they
+        were raised, another instance's 60 s later still (`_read_marker`). Each marker is claimed (removed, or renamed
+        to a tombstone) by exactly one caller, so it is counted once per process. Also the ids of this instance's own
+        pages that another process claimed after the grace (their tombstones), so the raising instance learns of
+        them too."""
         self._migrate()
         out: list[str] = []
         try:
@@ -944,22 +971,44 @@ class Alerts:
             return out
         now = self._clock()
         for m in marks:
-            raised, mine = self._read_marker(m)  # an unreadable marker is a page we cannot prove was sent
-            if not mine:
-                continue  # another role's page: its own process raises it
+            raised, claim, instance = self._read_marker(m)  # an unreadable marker is a page we cannot prove was sent
+            limit = P5_SEND_WITHIN_S + (P5_FALLBACK_GRACE_S if claim == "fallback" else 0.0)
             # a marker raised in the future means the wall clock stepped back: overdue, never "not yet"
-            if 0 <= now - raised <= P5_SEND_WITHIN_S or 0 < raised - now <= FUTURE_SLACK_S:
+            if 0 <= now - raised <= limit or 0 < raised - now <= FUTURE_SLACK_S:
                 continue
             try:
-                m.unlink()
+                if instance is not None and instance != self.instance:
+                    m.rename(m.with_suffix(".taken"))  # its raising instance raises it too, if it still runs
+                else:
+                    m.unlink()
             except OSError:
                 continue  # another caller claimed it
             out.append(m.stem)
+        out += self._taken_mine(now)
+        return out
+
+    def _taken_mine(self, now: float) -> list[str]:
+        """Collect this instance's tombstones (its pages another process claimed after the grace) and remove the
+        tombstones nobody collected within `TAKEN_KEEP_S` (their raising instance is gone)."""
+        out: list[str] = []
+        try:
+            stones = sorted(self._marks().glob("*.taken"))
+        except OSError:
+            return out
+        for t in stones:
+            raised, _, instance = self._read_marker(t)
+            if instance == self.instance:
+                with contextlib.suppress(OSError):
+                    t.unlink()
+                    out.append(t.stem)
+            elif not now - raised <= TAKEN_KEEP_S:
+                with contextlib.suppress(OSError):
+                    t.unlink()
         return out
 
     def _unsent_mine(self) -> list[str]:
         """The ids of priority-5 pages this instance marked whose marker is still there (sent on no channel and not
-        counted yet). The markers are left in place: the next process of this role still sees them."""
+        counted yet). The markers are left in place: another process still raises them after the grace."""
         with self._mu:
             ids = sorted(self._marked)
         return [i for i in ids if self._is_marked(i)]
@@ -1104,8 +1153,9 @@ class Alerts:
 
     def _lost_on_refusal(self, ch: str, msg: dict[str, Any]) -> bool:
         """A refused priority-5 page is lost unless another channel sent it already (its marker is gone) or still
-        holds it in its spool. The marker is claimed by removing it, so only one caller counts the page. A page of
-        another role (the spools are shared) keeps its marker: that role's next sweep raises it after its 60 s."""
+        holds it in its spool. The marker is claimed by removing it, so only one caller counts the page. A page
+        another instance raised (the spools are shared) keeps its marker: that instance raises it at 60 s, and anyone
+        after the grace (120 s)."""
         page_id = str(msg.get("id", ""))
         raw = msg.get("channels")
         channels = [str(c) for c in raw] if isinstance(raw, list) else [ch]
@@ -1117,7 +1167,7 @@ class Alerts:
             ):
                 return False
         marker = self._marks() / f"{page_id}.json"
-        if not self._read_marker(marker)[1]:
+        if not self._may_claim_now(marker):
             return False
         try:
             marker.unlink()
@@ -1127,10 +1177,11 @@ class Alerts:
 
     def _holds_latch(self, ch: str, latch: str, *, marked: bool) -> bool:
         """`ch`'s spool holds a priority-5 copy for `latch`. With `marked`, only a copy the 60 s rule still covers for
-        this process (its marker is there, and is this role's to claim) counts: a copy without one (already counted
-        lost, or sent elsewhere) or under another role's marker stands in for a new page only when another channel
-        already sent the alert. A copy that stands in for this process's page is counted by its exit check
-        (`Pager.close`, `flush_and_check(exiting=True)`) as if this instance had raised it."""
+        this instance (its marker is there, and is this instance's own or anyone's to claim) counts: a copy without
+        one (already counted lost, or sent elsewhere) or under another instance's marker (another role, or a sibling
+        of this role, which has first claim) stands in for a new page only when another channel already sent the
+        alert. A copy that stands in for this process's page is counted by its exit check (`Pager.close`,
+        `flush_and_check(exiting=True)`) as if this instance had raised it."""
         for f in self._files(ch):
             with contextlib.suppress(OSError, ValueError, AttributeError, TypeError):
                 held = json.loads(f.read_text(encoding="utf-8"))
@@ -1139,7 +1190,7 @@ class Alerts:
                 if not marked:
                     return True
                 marker = self._marks() / f"{held['id']}.json"
-                if marker.is_file() and self._read_marker(marker)[1]:
+                if marker.is_file() and self._may_claim_now(marker):
                     with self._mu:  # it stands in for this process's page: its exit check counts it
                         self._marked.add(str(held["id"]))
                     return True
@@ -1245,7 +1296,8 @@ class Pager:
     must treat it as fail closed: stop entries (disarm) at once and keep managing exits. Trading loops call `check()`
     in their entry gate; it does no IO. The 60 s rule in memory runs on `monotonic`, so a wall-clock step cannot
     defer it; `close` counts every priority-5 page it leaves unsent as lost. With an `owner` (core 0.3.1) that includes
-    a page that was spooled and is still unsent inside its 60 s: its marker is left for the role's next process."""
+    a page that was spooled and is still unsent inside its 60 s: its marker is left, and another process raises it
+    after the grace if it is still unsent."""
 
     def __init__(
         self,
@@ -1343,6 +1395,8 @@ class Pager:
                 self._reported.add(page_id)
             self.lost += 1
             self._pending = PageLostError()
+        if page_id is not None:  # a later flush_and_check on the same Alerts does not raise it again
+            self.alerts._note_raised((page_id,))
 
     def _put(self, name: str, item: tuple[Any, ...]) -> bool:
         try:

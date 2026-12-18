@@ -42,11 +42,13 @@ memory only). A 0.2.0 flat priority-5 spool file is put under the 60 s rule from
 unchanged.
 `0.3.1` (not tagged yet) adds `owner` to `Alerts` (`from_secrets`, `for_relay`, `for_relay_from_secrets` too): a stable
 role name (`^[a-z][a-z0-9-]{0,31}$`; anything else is a `ValueError`) for processes that share one alerts root. A
-priority-5 marker records its owner, and a process with an owner claims and raises only its own role's lost pages,
-unowned ones (0.3.0, a migrated 0.2.0 spool) and unreadable ones; another role's marker is left for that role, and a
-restarted process of the same role claims its predecessor's. Markers are written whole (temporary name, then rename).
-With an owner, `Pager.close` also counts a spooled priority-5 page that is still unsent as lost, and
-`Alerts.flush_and_check(exiting=True)` does the same for a job without a Pager. `owner=None` behaves as 0.3.0.
+priority-5 marker records its role and a random id of the `Alerts` instance that raised it. That instance has first
+claim and raises the page 60 s after it was raised; any other process (another role, a sibling or a restarted
+successor) claims it only 60 s later still (120 s), leaving a tombstone from which the raising instance raises it
+too. Unowned (0.3.0, a migrated 0.2.0 spool) and malformed markers are claimed by anyone at 60 s, unreadable ones at
+once. Markers are written whole (temporary name, then rename). With an owner, `Pager.close` also counts a spooled
+priority-5 page that is still unsent as lost, and `Alerts.flush_and_check(exiting=True)` does the same for a job
+without a Pager. `owner=None` claims every marker at 60 s, as in 0.3.0.
 
 ## Branches and releases
 
