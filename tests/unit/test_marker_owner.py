@@ -79,6 +79,7 @@ def test_a_process_never_claims_another_roles_lost_page(tmp_path: Path) -> None:
     clock.t += 61
     service.flush_and_check()  # the job's page, overdue: not the service's to claim
     assert service.flush().lost == 0
+    assert service.notify("summary", "m", priority=2) is False  # a new page (`_deliver`) claims nothing either
     assert _marks(tmp_path) == [marker]  # left for the job's role
     with pytest.raises(PageLostError):
         job.flush_and_check()  # the owner raises it
@@ -388,3 +389,31 @@ def test_a_marker_is_never_seen_half_written(tmp_path: Path, monkeypatch: pytest
     service.flush_and_check()
     with pytest.raises(PageLostError):
         job.flush_and_check()
+
+
+def test_a_page_held_behind_its_roles_waiting_copy_is_counted_at_exit(tmp_path: Path) -> None:
+    """A repeat held behind an earlier copy of its own role (from a process that has exited) relies on that copy's
+    marker. The exit check of the process that held it counts that copy too, or nobody would until the role ran
+    again."""
+    clock = Clock()
+
+    def wire() -> Wire:
+        return Wire(tg=lambda r: httpx.Response(403, json={"ok": False}), po=lambda r: httpx.Response(503))
+
+    w = wire()
+    assert _alerts(w, tmp_path, clock, JOBS, pushover=True).fire("unprotected", "stop missing", "m", priority=5)
+    clock.t += 2  # that run exits; the next run of the role fires the same alert in the same bucket
+    p = Pager(_alerts(w, tmp_path, clock, JOBS, pushover=True), tick_s=0.01)
+    p.fire("unprotected", "stop missing", "m", priority=5)
+    assert _wait(lambda: not p._open)  # settled: held behind the earlier copy
+    assert len(w.po_forms()) == 1 and len(_marks(tmp_path)) == 1
+    with pytest.raises(PageLostError):
+        p.close(5)
+
+    root = tmp_path / "alerts"
+    w2 = wire()
+    assert _alerts(w2, root, clock, JOBS, pushover=True).fire("unprotected", "stop missing", "m", priority=5)
+    job = _alerts(w2, root, clock, JOBS, pushover=True)
+    assert not job.fire("unprotected", "stop missing", "m", priority=5)  # held
+    with pytest.raises(PageLostError):
+        job.flush_and_check(exiting=True)

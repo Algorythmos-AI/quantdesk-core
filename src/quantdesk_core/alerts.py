@@ -1129,7 +1129,8 @@ class Alerts:
         """`ch`'s spool holds a priority-5 copy for `latch`. With `marked`, only a copy the 60 s rule still covers for
         this process (its marker is there, and is this role's to claim) counts: a copy without one (already counted
         lost, or sent elsewhere) or under another role's marker stands in for a new page only when another channel
-        already sent the alert."""
+        already sent the alert. A copy that stands in for this process's page is counted by its exit check
+        (`Pager.close`, `flush_and_check(exiting=True)`) as if this instance had raised it."""
         for f in self._files(ch):
             with contextlib.suppress(OSError, ValueError, AttributeError, TypeError):
                 held = json.loads(f.read_text(encoding="utf-8"))
@@ -1139,6 +1140,8 @@ class Alerts:
                     return True
                 marker = self._marks() / f"{held['id']}.json"
                 if marker.is_file() and self._read_marker(marker)[1]:
+                    with self._mu:  # it stands in for this process's page: its exit check counts it
+                        self._marked.add(str(held["id"]))
                     return True
         return False
 
