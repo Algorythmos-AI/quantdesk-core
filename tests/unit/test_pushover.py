@@ -7,11 +7,13 @@ import datetime as dt
 import json
 import logging
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs
 
+import httpcore
 import httpx
 import pytest
 from pydantic import SecretStr
@@ -284,7 +286,11 @@ def test_a_delayed_prefix_still_fits_1024_characters(tmp_path: Path) -> None:
         (httpx.Response(200, json={"status": 0}), "retry"),
         (httpx.Response(200, text="not json"), "retry"),
         (httpx.Response(400, json={"status": 0}), "refused"),
-        (httpx.Response(401), "refused"),
+        (httpx.Response(400, json={"status": 0, "token": "invalid"}), "blocked"),
+        (httpx.Response(400, json={"status": 0, "user": "invalid"}), "blocked"),
+        (httpx.Response(401), "blocked"),
+        (httpx.Response(403), "blocked"),
+        (httpx.Response(404), "blocked"),
         (httpx.Response(413), "refused"),
         (httpx.Response(429), "retry"),
         (httpx.Response(500), "retry"),
@@ -303,13 +309,14 @@ def test_pushover_401_is_refused_never_spooled_never_retried(tmp_path: Path) -> 
     assert a.fire("unprotected", "stop missing", "m", priority=5)  # Telegram took it
     assert len(w.po_forms()) == 1 and _files(tmp_path, "pushover") == []
     clock.t += 60
-    assert a.fire("journal", "journal failure", "m", priority=5)  # another key, inside the hold
     assert a.notify("t", "m", priority=4)
     assert a.flush().sent == 0
-    assert len(w.po_forms()) == 1  # held: no second request to an address Pushover refused
+    assert len(w.po_forms()) == 1  # held: no priority-4 request to an address Pushover refused
+    assert a.fire("journal", "journal failure", "m", priority=5)  # another key, inside the hold
+    assert len(w.po_forms()) == 2  # a priority-5 page always tries Pushover
     clock.t += alerts_mod.REFUSED_HOLD_S + 1
     assert a.notify("t", "m", priority=4)
-    assert len(w.po_forms()) == 2  # the hold ends; one request, refused again, and held again
+    assert len(w.po_forms()) == 3  # the hold ends; one request, refused again, and held again
     assert _files(tmp_path, "pushover") == []
 
 
@@ -474,7 +481,7 @@ def test_flush_loss_reaches_the_caller(tmp_path: Path) -> None:
     w.tg_handler = down
     assert a.notify("stop missing", "m", priority=5) is False
     w.tg_handler = lambda r: httpx.Response(401, json={"ok": False})
-    assert a.flush() == alerts_mod.Flushed(sent=0, dropped=1, lost=1)
+    assert a.flush()[:3] == (0, 1, 1)
 
     # and a Pager sets its pending PageLostError
     root = tmp_path / "pager"
@@ -528,11 +535,11 @@ def test_priority_5_spooled_on_every_channel_for_60_s_is_page_lost(tmp_path: Pat
     a = w.alerts(tmp_path, clock)
     assert a.notify("stop missing", "m", priority=5) is False  # spooled on both: not yet a loss
     clock.t += 59
-    a.check()  # within 60 s: nothing
+    a.flush_and_check()  # within 60 s: nothing
     clock.t += 2
     with pytest.raises(PageLostError):
-        a.check()
-    a.check()  # raised once
+        a.flush_and_check()
+    a.flush_and_check()  # raised once
     assert len(_files(tmp_path, "telegram")) == 1  # still spooled: it may yet be delivered
 
     # a new Alerts (the api, or a restart) finds it from the disk
@@ -547,7 +554,7 @@ def test_priority_5_spooled_on_every_channel_for_60_s_is_page_lost(tmp_path: Pat
     w.po_handler = ok_po
     assert w.alerts(root2, clock).notify("stop missing", "m", priority=5)
     clock.t += 61
-    w.alerts(root2, clock).check()
+    w.alerts(root2, clock).flush_and_check()
 
     # and a Pager raises with no further page (watchdog), never waiting for the next fire
     root3 = tmp_path / "pager"
@@ -584,7 +591,7 @@ def test_a_queued_priority_5_page_is_lost_after_60_s_by_check_alone(tmp_path: Pa
         return ok_tg(req)
 
     w = Wire(tg=stuck)
-    p = Pager(w.alerts(tmp_path, clock, pushover_target=None), tick_s=10)  # no watchdog sweep within the test
+    p = Pager(w.alerts(tmp_path, clock, pushover_target=None), tick_s=10, monotonic=clock)  # no sweep in the test
     p.fire("a", "t", "m", priority=3)  # holds the Telegram thread
     p.fire("stop", "stop missing", "m", priority=5)  # queued behind it
     p.check()
@@ -607,19 +614,15 @@ def test_a_priority_5_page_dropped_from_a_full_queue_is_lost(tmp_path: Path) -> 
 
     p = Pager(Wire(tg=slow).alerts(tmp_path, pushover_target=None), maxsize=1)
     p.fire("a", "t", "m", priority=3)
-    p.fire("b", "t", "m", priority=3)
-    lost = False
-    for i in range(3):
-        try:
-            p.fire(f"stop{i}", "stop missing", "m", priority=5)
-        except PageLostError:
-            lost = True
-    if not lost:
-        with pytest.raises(PageLostError):
-            p.check()
-    assert p.dropped >= 1 and p.lost >= 1
+    assert _wait(lambda: p._queues["telegram"].qsize() == 0)  # the thread holds "a"
+    p.fire("b", "t", "m", priority=3)  # fills the queue
+    with pytest.raises(PageLostError):
+        p.fire("stop", "stop missing", "m", priority=5)  # dropped: lost, raised at once
+    assert p.dropped == 1 and p.lost == 1
+    p.check()  # raised once
     gate.set()
     p.close(5)
+    assert p.lost == 1
 
 
 def test_a_slow_telegram_does_not_delay_pushover(tmp_path: Path) -> None:
@@ -711,22 +714,21 @@ def test_relay_503_page_lost_is_a_loss_not_a_spool(tmp_path: Path) -> None:
 def test_probe_reports_per_channel_and_spools_nothing(tmp_path: Path) -> None:
     w = Wire()
     a = w.alerts(tmp_path)
-    a.fire("k", "t", "m", priority=4)  # a latch and a hold must not stop a probe
-    a._hold("pushover")
-    before = sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*"))
+    a.fire("k", "t", "m", priority=4)  # a latch must not stop a probe
+    before = sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*.json"))
     w.po.clear()
     w.tg.clear()
     assert a.probe() == {"pushover": "accepted", "telegram": "accepted"}
     assert [r.url.path for r in w.po] == [pushover.VALIDATE_PATH, pushover.MESSAGES_PATH]
     assert w.po_forms()[0]["priority"] == "-1"
     assert json.loads(w.tg[0].content)["disable_notification"] is True
-    assert sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*")) == before  # nothing written
+    assert sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*.json")) == before  # no page spooled
 
     w.tg_handler, w.po_handler = down, (lambda r: httpx.Response(401))
     assert a.probe() == {"pushover": "refused", "telegram": "unreachable"}
     w.tg_handler, w.po_handler = (lambda r: httpx.Response(403, json={"ok": False})), (lambda r: httpx.Response(500))
     assert a.probe() == {"pushover": "unreachable", "telegram": "refused"}
-    assert sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*")) == before
+    assert sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*.json")) == before
 
     only_tg = w.alerts(tmp_path / "tg", pushover_target=None)
     w.tg_handler = ok_tg
@@ -748,8 +750,15 @@ def test_no_pushover_secret_in_logs_repr_exceptions_urls_or_spool(
     a = Alerts.from_secrets(tmp_path / "state", secrets_dir=d)
     for name in ("httpx", "httpcore"):  # an application that raises the httpx logs to DEBUG
         logging.getLogger(name).setLevel(logging.DEBUG)
+    # the real HTTPTransport and httpcore pool over httpcore's socket-free backend: httpcore's DEBUG path runs
+    wire = httpx.HTTPTransport()
+    wire._pool = httpcore.ConnectionPool(
+        network_backend=httpcore.MockBackend(
+            [b"HTTP/1.1 503 Service Unavailable\r\n", b"Content-Length: 0\r\n", b"Connection: close\r\n\r\n"]
+        )
+    )
     try:
-        a.channels[0].client._transport._inner = httpx.MockTransport(lambda r: httpx.Response(503))  # type: ignore[attr-defined]
+        a.channels[0].client._transport._inner = wire  # type: ignore[attr-defined]
         a.channels[1].client._transport._inner = httpx.MockTransport(down)  # type: ignore[attr-defined]
         assert a.notify("stop missing", "m", priority=5) is False  # spooled on both
         a.probe()
@@ -758,6 +767,7 @@ def test_no_pushover_secret_in_logs_repr_exceptions_urls_or_spool(
         for name in ("httpx", "httpcore"):
             logging.getLogger(name).setLevel(logging.WARNING)
     assert "HTTP Request" in caplog.text  # the httpx log ran
+    assert "send_request_body" in caplog.text  # and httpcore's DEBUG log
     shown = [caplog.text, repr(a), repr(a.__dict__), repr(a.channels), repr(pushover.load(d))]
     shown += [repr(c.client._transport) for c in a.channels]  # type: ignore[attr-defined]
     shown += [p.read_text() for p in (tmp_path / "state").rglob("*") if p.is_file()]
@@ -801,3 +811,226 @@ def test_pushover_send_carries_the_client_timeout(tmp_path: Path) -> None:
 
     assert Wire(po=po).alerts(tmp_path).notify("t", "m", priority=4)
     assert {seen[0]["timeout"][k] for k in ("connect", "read", "write", "pool")} == {5.0}
+
+
+# ---- review regressions (each failed before its fix) -------------------------------------------------------------------
+
+
+def _wait(cond: Callable[[], bool], s: float = 5.0) -> bool:
+    done = threading.Event()
+    for _ in range(int(s / 0.01)):
+        if cond():
+            return True
+        done.wait(0.01)
+    return cond()
+
+
+def test_close_with_an_unsent_priority_5_page_raises(tmp_path: Path) -> None:
+    gate = threading.Event()
+    texts: list[str] = []
+
+    def stuck(req: httpx.Request) -> httpx.Response:
+        gate.wait(5)
+        texts.append(json.loads(req.content)["text"])
+        return ok_tg(req)
+
+    p = Pager(Wire(tg=stuck).alerts(tmp_path, pushover_target=None), tick_s=0.01)
+    for i in range(3):
+        p.fire(f"k{i}", "job failed", "m", priority=3)
+    p.fire("stop", "stop missing", "m", priority=5)  # queued behind pages that never finish in time
+    with pytest.raises(PageLostError):
+        p.close(timeout_s=0.3)
+    assert p.lost == 1
+    gate.set()
+    assert not any("URGENT" in t for t in texts)
+
+
+def test_a_backward_clock_step_does_not_defer_a_priority_5_loss(tmp_path: Path) -> None:
+    clock = Clock()
+    a = Wire(tg=down, po=down).alerts(tmp_path / "direct", clock)
+    assert a.notify("stop missing", "m", priority=5) is False  # spooled on both, marker written
+    clock.t -= 3600  # the wall clock steps back an hour
+    clock.t += 120  # two real minutes later; nothing was sent anywhere
+    with pytest.raises(PageLostError):
+        a.flush_and_check()
+
+    clock2, mono = Clock(), Clock(100.0)
+    gate = threading.Event()
+
+    def stuck(req: httpx.Request) -> httpx.Response:
+        gate.wait(5)
+        return ok_tg(req)
+
+    w = Wire(tg=stuck)
+    p = Pager(w.alerts(tmp_path / "pager", clock2, pushover_target=None), tick_s=10, monotonic=mono)
+    p.fire("a", "t", "m", priority=3)  # holds the Telegram thread
+    p.fire("stop", "stop missing", "m", priority=5)
+    clock2.t -= 3600
+    mono.t += 61
+    with pytest.raises(PageLostError):
+        p.check()  # monotonic time decides, not the wall clock
+    gate.set()
+    p.close(5)
+
+
+def test_a_backward_clock_step_does_not_stall_pushover_retries(tmp_path: Path) -> None:
+    clock = Clock()
+    answers = [httpx.Response(503)]
+    w = Wire(po=lambda r: answers.pop(0) if answers else ok_po(r))
+    a = w.alerts(tmp_path, clock)
+    assert a.notify("t", "m", priority=4)  # Pushover 503: spooled
+    clock.t -= 3600
+    clock.t += 600  # ten real minutes later; the stored last request is now "in the future"
+    assert a.flush().sent == 1
+    assert _files(tmp_path, "pushover") == []
+
+
+def test_a_priority_5_page_is_never_suppressed_by_a_latch_of_a_dropped_copy(tmp_path: Path) -> None:
+    clock = Clock()
+    answers = {"po": httpx.Response(503)}
+    w = Wire(tg=lambda r: httpx.Response(403, json={"ok": False}), po=lambda r: answers["po"])
+    a = w.alerts(tmp_path, clock)
+    assert a.fire("unprotected", "stop missing", "m", priority=5)  # Pushover spooled it; Telegram refused
+    assert not [k for k in alerts_mod._read_state(tmp_path) if k.startswith("pushover|")]  # a spooled copy: no latch
+    answers["po"] = httpx.Response(401, json={"status": 0})
+    clock.t += 6
+    with pytest.raises(PageLostError):
+        a.flush_and_check()  # the spooled copy is refused: lost
+    clock.t += alerts_mod.REFUSED_HOLD_S + 1
+    assert a._bucket() == int(Clock().t // alerts_mod.REPAGE_S)  # still the same repage bucket
+    with pytest.raises(PageLostError):
+        a.fire("unprotected", "another stop missing", "m", priority=5)  # nothing takes it: lost, not suppressed
+    assert len(w.po_forms()) == 3  # and it was tried on Pushover
+
+
+def test_the_hold_never_skips_pushover_for_a_priority_5_page(tmp_path: Path) -> None:
+    answers = [httpx.Response(401, json={"status": 0})]
+    w = Wire(po=lambda r: answers.pop(0) if answers else ok_po(r))
+    a = w.alerts(tmp_path)
+    assert a.notify("job failed", "m", priority=4)  # Telegram sent; Pushover 401: held
+    assert a.notify("job failed again", "m", priority=4)
+    assert len(w.po_forms()) == 1  # priority 4 respects the hold
+    assert a.notify("stop missing", "m", priority=5)
+    assert len(w.po_forms()) == 2 and w.po_forms()[1]["priority"] == "2"  # the emergency page went to Pushover
+
+
+def test_a_plain_400_does_not_hold_pushover(tmp_path: Path) -> None:
+    answers = [httpx.Response(400, json={"status": 0, "errors": ["message is too long"]})]
+    w = Wire(po=lambda r: answers.pop(0) if answers else ok_po(r))
+    a = w.alerts(tmp_path)
+    assert a.notify("job failed", "m", priority=4)
+    assert a.notify("job failed again", "m", priority=4)
+    assert len(w.po_forms()) == 2  # only a token or user refusal holds
+    assert not a._held("pushover")
+
+
+def test_a_hung_channel_holds_a_direct_send_at_most_the_join_bound(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert alerts_mod.JOIN_TIMEOUT_S == 2 * alerts_mod.SEND_TIMEOUT_S
+    monkeypatch.setattr(alerts_mod, "JOIN_TIMEOUT_S", 0.2)
+    gate, finished = threading.Event(), threading.Event()
+
+    def hung(req: httpx.Request) -> httpx.Response:
+        gate.wait(5)
+        finished.set()
+        raise httpx.ReadTimeout("hung", request=req)
+
+    a = Wire(tg=hung).alerts(tmp_path)
+    started = time.monotonic()
+    assert a.notify("stop missing", "m", priority=5)  # Pushover sent; Telegram still hung
+    assert time.monotonic() - started < 2.0
+    assert len(_files(tmp_path, "telegram")) == 1  # the caller spooled it for the hung channel
+    gate.set()
+    assert finished.wait(5)
+    assert _wait(lambda: not any(t.name == "page-telegram" for t in threading.enumerate()))
+    assert len(_files(tmp_path, "telegram")) == 1  # the late thread does not spool a second copy
+
+
+def test_a_legacy_priority_5_spool_file_is_covered_by_the_60_s_rule(tmp_path: Path) -> None:
+    clock = Clock(dt.datetime.now(dt.UTC).timestamp())
+    _flat(tmp_path, "00000000000000000001-a.json", 5, "first")  # raised now, by core 0.2.0
+    a = Wire(tg=down).alerts(tmp_path, clock, pushover_target=None)
+    a.flush_and_check()  # inside 60 s
+    assert len(_files(tmp_path, "telegram")) == 1
+    clock.t += 61
+    with pytest.raises(PageLostError):
+        a.flush_and_check()
+
+
+def test_one_lost_page_raises_once(tmp_path: Path) -> None:
+    clock, mono = Clock(), Clock(100.0)
+    gate = threading.Event()
+
+    def hung(req: httpx.Request) -> httpx.Response:
+        gate.wait(5)
+        return ok_po(req)
+
+    w = Wire(tg=down, po=hung)
+    p = Pager(w.alerts(tmp_path, clock), tick_s=0.01, flush_every_s=0.01, monotonic=mono)
+    p.fire("stop", "stop missing", "m", priority=5)  # Pushover hangs on it; Telegram spools it
+    assert _wait(lambda: len(_files(tmp_path, "telegram")) == 1)
+    mono.t += 61  # lost in memory: sent on no channel within 60 s
+    assert _wait(lambda: p.lost >= 1)
+    with pytest.raises(PageLostError):
+        p.check()
+    w.tg_handler = lambda r: httpx.Response(403, json={"ok": False})  # the spooled copy is refused: the same page
+    assert _wait(lambda: not _files(tmp_path, "telegram"))
+    threading.Event().wait(0.1)  # the watchdog takes what the flush collected
+    p.check()
+    assert p.lost == 1
+    gate.set()
+    p.close(5)
+    assert p.lost == 1
+
+
+def test_probe_keeps_the_retry_gap_and_reports_a_hold_as_refused(tmp_path: Path) -> None:
+    clock = Clock()
+    answers = [httpx.Response(429, json={"status": 0})]
+    w = Wire(po=lambda r: answers.pop(0) if answers else ok_po(r))
+    a = w.alerts(tmp_path, clock)
+    assert a.notify("t", "m", priority=4)  # Pushover 429: spooled
+    clock.t += 4
+    assert a.probe()["pushover"] == "accepted"
+    clock.t += 4  # 8 s after the page, 4 s after the probe
+    assert a.flush().sent == 0
+    clock.t += 1.1
+    assert a.flush().sent == 1
+
+    a._hold("pushover")
+    w.po.clear()
+    assert a.probe() == {"pushover": "refused", "telegram": "accepted"}
+    assert [r.url.path for r in w.po] == [pushover.VALIDATE_PATH, pushover.MESSAGES_PATH]  # still ran
+
+
+def test_a_stale_spooled_emergency_goes_as_high_priority(tmp_path: Path) -> None:
+    clock = Clock(dt.datetime.now(dt.UTC).timestamp())
+    answers = [httpx.Response(503), httpx.Response(503)]
+    w = Wire(po=lambda r: answers.pop(0) if answers else ok_po(r))
+    a = w.alerts(tmp_path, clock)
+    assert a.notify("stop missing", "m", priority=5)  # Telegram sent; Pushover 503: spooled
+    assert a.notify("stop missing", "fresh", priority=5)
+    f_old, _ = _files(tmp_path, "pushover")
+    msg = json.loads(f_old.read_text())
+    msg["at"] = (dt.datetime.now(dt.UTC) - dt.timedelta(minutes=11)).isoformat()
+    f_old.write_text(json.dumps(msg))
+    clock.t += 6
+    assert a.flush().sent == 1
+    stale = w.po_forms()[-1]
+    assert stale["priority"] == "1" and "retry" not in stale and "expire" not in stale
+    assert stale["message"].startswith("(delayed: ")
+    clock.t += 6
+    assert a.flush().sent == 1
+    fresh = w.po_forms()[-1]
+    assert fresh["priority"] == "2" and fresh["message"] == "fresh"  # under 10 minutes: still an emergency
+
+
+def test_a_spooled_copy_without_its_marker_never_stands_in_for_a_new_priority_5_page(tmp_path: Path) -> None:
+    w = Wire(tg=lambda r: httpx.Response(403, json={"ok": False}), po=lambda r: httpx.Response(503))
+    a = w.alerts(tmp_path)
+    assert a.fire("unprotected", "stop missing", "m", priority=5)  # spooled on Pushover, marked
+    for m in (tmp_path / "spool" / ".p5").glob("*.json"):
+        m.unlink()  # its loss was already counted elsewhere
+    assert a.fire("unprotected", "stop missing again", "m", priority=5)  # posted and spooled again, not "held"
+    assert len(w.po_forms()) == 2 and len(_files(tmp_path, "pushover")) == 2
+    assert len(list((tmp_path / "spool" / ".p5").glob("*.json"))) == 1  # the new page is under the 60 s rule

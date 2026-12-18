@@ -36,8 +36,10 @@ release artifacts (Actions artifacts expire, so they are a record, not a distrib
 commit, vendor `contracts/` with its lock, and fail CI on drift. Tags: `v0.1.0` = `bf506f0`, `v0.2.0` = `91eab81`.
 `0.3.0` (not tagged yet) changes `alerts` and adds `pushover`: Pushover beside Telegram, per-channel spool folders
 (`spool/<channel>/`; 0.2.0's flat spool is read as Telegram's, or the relay's), per-channel latches, `flush()` returning
-`Flushed` instead of a count, and a relay 503 `PAGE_LOST` on a priority-5 page raising `PageLostError`. The contract
-schemas are unchanged.
+`Flushed` instead of a count, a relay 503 `PAGE_LOST` on a priority-5 page raising `PageLostError`, and `Alerts.check()`
+renamed `Alerts.flush_and_check()` (it does network IO: a trading loop calls only `Pager`, whose `check()` touches
+memory only). A 0.2.0 flat priority-5 spool file is put under the 60 s rule from its own `at`. The contract schemas are
+unchanged.
 
 ## Branches and releases
 

@@ -20,7 +20,10 @@ both out.
 Classification of an answer (`classify`): a 2xx whose JSON says `"status": 1` is sent; any 4xx except 429 is refused
 (a wrong token or user key is permanent, and Pushover blocks an address that keeps sending requests it refused, so a
 refused page is never spooled and never retried); a 429 (monthly quota), a 5xx, a 3xx, a 2xx without `"status": 1`, or
-no answer at all is retried from the spool, no sooner than `RETRY_GAP_S` after the channel's previous request.
+no answer at all is retried from the spool, no sooner than `RETRY_GAP_S` after the channel's previous request. A 401,
+403 or 404, or an answer naming the token or user key as invalid, also puts the channel on hold for priorities 1-4
+(`alerts.REFUSED_HOLD_S`); a priority-5 page always tries Pushover. An emergency page delivered from the spool more
+than `STALE_EMERGENCY_S` after it was raised goes as priority 1, so a stale page does not ring for 50 minutes.
 """
 
 from __future__ import annotations
@@ -53,6 +56,7 @@ VALUE_RE: Final = re.compile(r"[A-Za-z0-9]{30}", re.ASCII)
 TITLE_MAX: Final = 250  # Pushover's limits, in characters
 MESSAGE_MAX: Final = 1024
 RETRY_GAP_S: Final = 5.0  # a retry on this channel waits at least this long after its previous request
+STALE_EMERGENCY_S: Final = 600  # an emergency page delivered from the spool later than this goes as high (1), not 2
 
 # Pushover's own limits for an emergency (priority 2) message: `retry` at least 30 s, `expire` at most 10800 s, and at
 # most 50 repeats. `tests/unit/test_pushover.py` asserts the table below obeys them.
@@ -230,10 +234,24 @@ def accepted(r: httpx.Response) -> bool:
     return isinstance(data, dict) and data.get("status") == 1
 
 
+HOLD_STATUS: Final = frozenset({401, 403, 404})
+
+
+def _bad_secret(r: httpx.Response) -> bool:
+    """Pushover's answer names the application token or the user key as invalid."""
+    try:
+        data = r.json()
+    except ValueError:
+        return False
+    return isinstance(data, dict) and (data.get("token") == "invalid" or data.get("user") == "invalid")
+
+
 def classify(r: httpx.Response) -> str:
-    """`sent`, `refused` (any 4xx except 429: never spooled, never retried) or `retry` (everything else)."""
+    """`sent`; `blocked` (a 4xx that says the token or user key is wrong: 401, 403, 404, or a body naming either as
+    invalid; refused, and the channel holds); `refused` (any other 4xx except 429: never spooled, never retried); or
+    `retry` (everything else)."""
     if accepted(r):
         return "sent"
     if 400 <= r.status_code < 500 and r.status_code != 429:
-        return "refused"
+        return "blocked" if r.status_code in HOLD_STATUS or _bad_secret(r) else "refused"
     return "retry"

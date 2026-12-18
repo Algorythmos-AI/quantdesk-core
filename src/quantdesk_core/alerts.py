@@ -57,7 +57,7 @@ import queue
 import threading
 import time
 import uuid
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final, NamedTuple, Protocol
@@ -100,7 +100,9 @@ REPAGE_S: Final = 1800  # a key that keeps firing pages again every 30 minutes (
 KEEP_BUCKETS: Final = 96  # latches older than two days are pruned
 KEY_MAX: Final = 80
 P5_SEND_WITHIN_S: Final = 60.0  # a priority-5 page sent on no channel this long after it was raised is lost (R3)
-REFUSED_HOLD_S: Final = 300.0  # after a refusal, a channel that holds (Pushover) sends nothing for this long
+REFUSED_HOLD_S: Final = 300.0  # after a token or user refusal, Pushover sends no page below priority 5 for this long
+JOIN_TIMEOUT_S: Final = 2 * SEND_TIMEOUT_S  # a direct send waits at most this for a channel, then spools for it
+FUTURE_SLACK_S: Final = 5.0  # a stored time further ahead than this is a clock step, never "not yet"
 CHANNEL_NAMES: Final = ("pushover", "telegram", "relay")
 NOTICE: Final = {"pushover": "Pushover did not accept a page", "telegram": "Telegram did not accept a page"}
 PROBE_TITLE: Final = "pager check"
@@ -123,9 +125,15 @@ class Flushed(NamedTuple):
     sent: int = 0
     dropped: int = 0
     lost: int = 0
+    lost_ids: tuple[str, ...] = ()
 
     def plus(self, other: Flushed) -> Flushed:
-        return Flushed(self.sent + other.sent, self.dropped + other.dropped, self.lost + other.lost)
+        return Flushed(
+            self.sent + other.sent,
+            self.dropped + other.dropped,
+            self.lost + other.lost,
+            self.lost_ids + other.lost_ids,
+        )
 
 
 def internal_relay_url(url: str) -> str:
@@ -283,6 +291,8 @@ class PushoverChannel:
         params = dict(pushover.PRIORITY_TABLE.get(priority, ())).get("pushover")
         if params is None:  # the table sends this priority to Telegram only
             return "refused"
+        if msg.get("stale"):  # an emergency delivered from the spool long after it was raised must not ring 50 min
+            params = pushover.HIGH
         try:
             r = self._send(pushover.MESSAGES_PATH, pushover.form_of(msg["title"], msg["message"], priority, params))
         except Exception:  # noqa: BLE001 — delivery never raises; the page is spooled
@@ -301,7 +311,7 @@ class PushoverChannel:
             except Exception:  # noqa: BLE001 — a probe never raises
                 return "unreachable"
             if verdict != "sent":
-                return "refused" if verdict == "refused" else "unreachable"
+                return "refused" if verdict in ("refused", "blocked") else "unreachable"
         return "accepted"
 
     def close(self) -> None:
@@ -383,10 +393,15 @@ class _Page:
     outcomes: dict[str, str] = field(default_factory=dict)
     sent_any: bool = False
     loss_reported: bool = False
+    abandoned: set[str] = field(default_factory=set)  # channels the caller stopped waiting for and spooled itself
+    claimed: set[str] = field(default_factory=set)  # channels whose own thread is spooling the page
 
 
 class Alerts:
-    """Delivery on an ordered tuple of channels with a per-channel spool and per-channel latches under `root`."""
+    """Delivery on an ordered tuple of channels with a per-channel spool and per-channel latches under `root`.
+
+    Every public call here may do network and disk IO (a direct send waits up to `JOIN_TIMEOUT_S` per page). A trading
+    loop never calls `Alerts`; it uses `Pager`, whose `fire`, `resolve` and `check` only touch memory."""
 
     def __init__(
         self,
@@ -429,7 +444,8 @@ class Alerts:
         self.server = https_origin(base)
         quiet_http_logs()  # also for an injected client
         self._mu = threading.Lock()
-        self._losses = 0
+        self._losses: set[str] = set()
+        self._raised: set[str] = set()  # lost pages already raised: one page raises once
         self._last_request: dict[str, float] = {}
         channels: list[Channel] = []
         if self.relay_url is not None:
@@ -539,62 +555,80 @@ class Alerts:
                     "message": m,
                     "priority": page.priority,
                     "channels": list(page.channels),
+                    "latch": page.latch,
                 }
             return dict(page.msg)
 
     def _run(self, page: _Page, ch: str) -> str:
-        """Deliver `page` on channel `ch`: `suppressed` (the channel already took it), `sent`, `spooled`, `refused` or
-        `lost`. Never raises; losses found by the flush are collected for the caller."""
+        """Deliver `page` on channel `ch`: `suppressed` (the channel already took it), `held` (priority 5: an earlier
+        copy for the same latch waits in this channel's spool), `sent`, `spooled`, `refused` or `lost`. Never raises;
+        losses found by the flush are collected for the caller.
+
+        A priority-5 page latches a channel only when that channel sent it, and always tries Pushover, hold or not."""
         try:
-            if page.latch is not None and self._latched(ch, page.latch):
+            p5 = page.priority >= 5
+            if page.latch is not None and self._latched(ch, page.latch, p5):
                 return "suppressed"
             chan = self._by_name[ch]
             msg = self._msg(page)
-            if page.priority >= 5:
-                self._mark(page)
-            if self._held(ch):
+            held = self._held(ch)
+            if held and not p5:
                 return "refused"
-            self._collect(self._flush_channel(ch).lost)
+            if not held:  # a held channel retries nothing from its spool
+                self._collect(self._flush_channel(ch).lost_ids)
+            if p5 and page.latch is not None:
+                if self._latched(ch, page.latch, True):  # the flush just delivered an earlier copy
+                    return "suppressed"
+                if self._holds_latch(ch, page.latch):  # no second copy of a page the spool already holds
+                    return "held"
+            if p5:
+                self._mark(page)
             out = chan.post(msg)
             self._note_request(ch)
+            if out == "blocked":
+                self._hold(ch)
+                out = "refused"
             if out == "sent":
                 with page.lock:
                     page.sent_any = True
-                if page.priority >= 5:
+                if p5:
                     self._unmark(page.id)
             elif out == "retry":
+                with page.lock:
+                    if ch in page.abandoned:
+                        return "spooled"  # the caller gave up waiting and spooled it already
+                    page.claimed.add(ch)
                 out = "spooled" if self._spool(ch, msg) else "lost"
-            elif chan.holds_on_refusal:
-                self._hold(ch)
-            if out in ("sent", "spooled") and page.latch is not None:
-                self._latch(ch, page.latch)
+            if page.latch is not None and (out == "sent" or (out == "spooled" and not p5)):
+                self._latch(ch, page.latch, out)
             return out
         except Exception:  # noqa: BLE001 — a fault in one channel never stops another; counted as lost
             return "lost"
 
     def _settle(self, page: _Page) -> tuple[str, bool, list[tuple[str, tuple[str, ...]]]]:
         """(status, lost, notices) once every channel of `page` has an outcome. `lost` is True for a priority-5 page
-        that no channel sent, spooled or had already taken, or that could not be marked for the 60 s rule."""
+        that no channel sent, spooled, holds or had already sent, or that was spooled but could not be marked for the
+        60 s rule. A priority-5 latch is only ever a channel that sent the page, so `suppressed` means delivered."""
         outs = [page.outcomes.get(c, "lost") for c in page.channels]
         sent = tuple(c for c in page.channels if page.outcomes.get(c) == "sent")
         if sent:
             status = "sent"
         elif "spooled" in outs:
             status = "spooled"
-        elif "suppressed" in outs:
+        elif "suppressed" in outs or "held" in outs:  # taken earlier, or an earlier copy waits (its marker counts)
             status = "suppressed"
         else:
             status = "lost"
         lost = False
         if page.priority >= 5 and not page.loss_reported:
-            lost = status == "lost" or (status == "spooled" and page.marked is not True)
+            lost = status == "lost" or (status == "spooled" and page.marked is not True and "held" not in outs)
         if lost:
             page.loss_reported = True
-        if page.marked and (status != "spooled" or page.loss_reported):
+        if page.marked and (status != "spooled" or page.loss_reported or "spooled" not in outs):
             self._unmark(page.id)
         notices: list[tuple[str, tuple[str, ...]]] = []
         if page.notice and page.priority >= 4 and sent:
-            failed = [c for c in page.channels if page.outcomes.get(c) in ("spooled", "refused", "lost")]
+            failed = [c for c in page.channels if page.outcomes.get(c) in ("spooled", "held", "refused", "lost")]
             notices = [(c, sent) for c in failed if c in NOTICE]
         return status, lost, notices
 
@@ -611,6 +645,39 @@ class Alerts:
             notice=False,
         )
 
+    def _run_all(self, page: _Page) -> None:
+        """Run every channel of `page` concurrently, so a slow one never delays another, and wait at most
+        `JOIN_TIMEOUT_S`. A channel still running then is spooled by the caller (a hung read cannot hold the caller)."""
+
+        def one(ch: str) -> None:
+            out = self._run(page, ch)
+            with page.lock:
+                if ch not in page.abandoned:
+                    page.outcomes[ch] = out
+
+        threads = [threading.Thread(target=one, args=(ch,), name=f"page-{ch}", daemon=True) for ch in page.channels]
+        for t in threads:
+            t.start()
+        deadline = time.monotonic() + JOIN_TIMEOUT_S
+        for t in threads:
+            t.join(max(0.0, deadline - time.monotonic()))
+        for ch in page.channels:
+            with page.lock:
+                if ch in page.outcomes:
+                    continue
+                page.abandoned.add(ch)
+                claimed = ch in page.claimed
+            if claimed:
+                out = "spooled"
+            else:
+                if page.priority >= 5:
+                    self._mark(page)
+                out = "spooled" if self._spool(ch, self._msg(page)) else "lost"
+                if out == "spooled" and page.latch is not None and page.priority < 5:
+                    self._latch(ch, page.latch, out)
+            with page.lock:
+                page.outcomes[ch] = out
+
     def _deliver(
         self,
         title: str,
@@ -623,30 +690,17 @@ class Alerts:
         notice: bool = True,
     ) -> str:
         """`sent`, `spooled`, `suppressed` or `lost` (priority 1-4 only; a lost priority-5 page raises
-        PageLostError). Channels are sent concurrently, so a slow one never delays another."""
-        self._collect(len(self._overdue()))
+        PageLostError)."""
+        self._collect(self._overdue())
         page = self._new_page(title, message, priority, key, latch=latch, only=only, notice=notice)
-        if len(page.channels) == 1:
-            page.outcomes[page.channels[0]] = self._run(page, page.channels[0])
-        else:
-
-            def one(ch: str) -> None:
-                out = self._run(page, ch)
-                with page.lock:
-                    page.outcomes[ch] = out
-
-            threads = [threading.Thread(target=one, args=(ch,), name=f"page-{ch}", daemon=True) for ch in page.channels]
-            for t in threads:
-                t.start()
-            for t in threads:
-                t.join()
+        self._run_all(page)
         status, lost, notices = self._settle(page)
         for failed, working in notices:
             with contextlib.suppress(Exception):  # a notice never raises and never raises a notice of its own
-                n = self._notice_page(failed, working)
-                for ch in n.channels:
-                    n.outcomes[ch] = self._run(n, ch)
+                self._run_all(self._notice_page(failed, working))
         if lost:
+            with self._mu:
+                self._raised.add(page.id)
             raise PageLostError()
         return status
 
@@ -701,19 +755,22 @@ class Alerts:
         d = day or _now().astimezone(ET).date()
         return self._fire(f"{key}:{d.isoformat()}", key, title, message, priority)
 
-    def check(self) -> None:
-        """Flush every channel and raise PageLostError when a priority-5 page was lost since the last call (for a
-        caller without a Pager that wants the 60 s rule enforced with no new page)."""
-        if self.flush().lost + self._take_losses():
-            raise PageLostError()
+    def flush_and_check(self) -> None:
+        """Flush every channel (network IO) and raise PageLostError, once per page, when a priority-5 page was lost
+        since the last call: for a job or service without a Pager that wants the 60 s rule enforced with no new
+        page. Never from a trading loop."""
+        self._collect(self.flush().lost_ids)
+        self._raise_earlier()
 
     def flush(self) -> Flushed:
         """Deliver spooled pages oldest first on every channel, dropping expired ones and ones their channel now
         refuses. Never raises: the losses are returned, with the priority-5 pages sent on no channel within 60 s."""
-        total = Flushed(lost=len(self._overdue()))
+        ids = self._overdue()
+        total = Flushed(lost=len(ids), lost_ids=tuple(ids))
         for c in self.channels:
             total = total.plus(self._flush_channel(c.name))
-        return total
+        unique = tuple(dict.fromkeys(total.lost_ids))
+        return total._replace(lost=len(unique), lost_ids=unique)
 
     def spool_count(self) -> int:
         """How many pages wait in every channel's spool (and core 0.2.0's flat spool)."""
@@ -734,23 +791,35 @@ class Alerts:
             raise ValueError("no probe in relay mode")
         out = {"pushover": "not_configured", "telegram": "not_configured"}
         for c in self.channels:
+            held = self._held(c.name)
             out[c.name] = c.probe()
+            if c.retry_gap_s:  # a spooled retry keeps its gap after the probe's requests
+                self._note_request(c.name)
+            if held:  # on hold after a token or user refusal: the 09:05 check must see it broken
+                out[c.name] = "refused"
         return out
 
     # ---- losses ----------------------------------------------------------------------------------------------------
 
-    def _collect(self, n: int) -> None:
-        if n:
+    def _collect(self, ids: Iterable[str]) -> None:
+        ids = set(ids)
+        if ids:
             with self._mu:
-                self._losses += n
+                self._losses |= ids
 
-    def _take_losses(self) -> int:
+    def _take_losses(self) -> set[str]:
+        """The ids of priority-5 pages found lost since the last call and not raised yet."""
         with self._mu:
-            n, self._losses = self._losses, 0
-        return n
+            ids, self._losses = self._losses - self._raised, set()
+        return ids
 
     def _raise_earlier(self) -> None:
-        if self._take_losses():
+        ids = self._take_losses()
+        if ids:
+            with self._mu:
+                self._raised |= ids
+                if len(self._raised) > 4096:  # bounded: old ids cannot come back
+                    self._raised = set(list(self._raised)[-1024:])
             raise PageLostError()
 
     # ---- the 60 s marker of a priority-5 page ----------------------------------------------------------------------
@@ -780,6 +849,7 @@ class Alerts:
     def _overdue(self) -> list[str]:
         """The ids of priority-5 pages sent on no channel within 60 s of being raised. Each is claimed (its marker
         removed) by exactly one caller, so it is counted once."""
+        self._migrate()
         out: list[str] = []
         try:
             marks = sorted(self._marks().glob("*.json"))
@@ -791,7 +861,8 @@ class Alerts:
                 raised = float(json.loads(m.read_text(encoding="utf-8"))["raised"])
             except (OSError, ValueError, KeyError, TypeError):
                 raised = float("-inf")  # an unreadable marker is a page we cannot prove was sent
-            if now - raised <= P5_SEND_WITHIN_S:
+            # a marker raised in the future means the wall clock stepped back: overdue, never "not yet"
+            if 0 <= now - raised <= P5_SEND_WITHIN_S or 0 < raised - now <= FUTURE_SLACK_S:
                 continue
             try:
                 m.unlink()
@@ -803,14 +874,48 @@ class Alerts:
     # ---- spool, latches, refusal hold --------------------------------------------------------------------------------
 
     def _files(self, ch: str) -> list[Path]:
+        if ch == self._legacy:
+            self._migrate()
+        try:
+            return sorted((self.root / "spool" / ch).glob("*.json"), key=lambda p: p.name)
+        except OSError:
+            return []
+
+    def _migrate(self) -> None:
+        """Move core 0.2.0's flat `spool/*.json` into the spool of Telegram (or the relay in relay mode). A priority-5
+        page gets its 60 s marker from its own `at`, so an upgrade never hides an unsent page."""
         spool = self.root / "spool"
-        files: list[Path] = []
-        with contextlib.suppress(OSError):
-            files += list((spool / ch).glob("*.json"))
-        if ch == self._legacy:  # core 0.2.0's flat spool belongs to Telegram (or to the relay in relay mode)
-            with contextlib.suppress(OSError):
-                files += list(spool.glob("*.json"))
-        return sorted(files, key=lambda p: p.name)
+        try:
+            flat = sorted(spool.glob("*.json"))
+        except OSError:
+            return
+        for f in flat:
+            try:
+                msg = json.loads(f.read_text(encoding="utf-8"))
+                if not isinstance(msg, dict):
+                    raise ValueError("not a page")
+            except (OSError, ValueError):
+                f.unlink(missing_ok=True)
+                continue
+            page_id = str(msg.get("id") or f.stem.partition("-")[2] or f.stem)
+            msg["id"] = page_id
+            msg.setdefault("channels", [self._legacy])
+            try:
+                d = spool / self._legacy
+                d.mkdir(parents=True, exist_ok=True)
+                if int(msg.get("priority", 3)) >= 5 and not self._is_marked(page_id):
+                    try:
+                        raised = dt.datetime.fromisoformat(msg["at"]).timestamp()
+                    except (KeyError, TypeError, ValueError):
+                        raised = 0.0  # no time: overdue at once
+                    self._marks().mkdir(parents=True, exist_ok=True)
+                    (self._marks() / f"{page_id}.json").write_text(json.dumps({"raised": raised}), encoding="utf-8")
+                tmp = d / f"{f.name}.tmp"  # not *.json: no reader sees it half-written
+                tmp.write_text(json.dumps(msg), encoding="utf-8")
+                tmp.replace(d / f.name)
+                f.unlink()
+            except (OSError, ValueError, TypeError):
+                continue
 
     def _spool(self, ch: str, msg: dict[str, Any]) -> bool:
         """Write `msg` to `ch`'s spool. When the spool is full, the oldest pages below priority 5 make room; a
@@ -835,31 +940,21 @@ class Alerts:
 
     def _flush_channel(self, ch: str) -> Flushed:
         """Retry `ch`'s spooled pages, oldest first. A channel with a retry gap (Pushover) sends at most one, and only
-        when its previous request is at least the gap ago; a held channel sends none."""
+        when its previous request is at least the gap ago; a held channel sends none. A copy dropped (refused or
+        expired) clears its channel's latch, so a later page for the same key is never suppressed by it."""
         chan = self._by_name[ch]
         files = self._files(ch)
         if not files or self._held(ch):
             return Flushed()
         if chan.retry_gap_s and self._clock() - self._last(ch) < chan.retry_gap_s:
             return Flushed()
-        sent = dropped = lost = 0
+        sent = dropped = 0
+        lost: list[str] = []
         for f in files:
-            try:
-                msg = json.loads(f.read_text(encoding="utf-8"))
-                msg.setdefault("key", "page")
-                raised = dt.datetime.fromisoformat(msg["at"])
-                age = _now() - raised
-                prio = int(msg.get("priority", 3))
-            except (OSError, ValueError, KeyError, TypeError):
-                f.unlink(missing_ok=True)
+            got = self._spooled(ch, f)
+            if got is None:
                 continue
-            if age > (SPOOL_MAX_AGE_URGENT if prio >= 4 else SPOOL_MAX_AGE):
-                f.unlink(missing_ok=True)
-                continue
-            stored = msg
-            if age > LATE_AFTER:
-                late = f"(delayed: raised {raised.astimezone(ET):%Y-%m-%d %H:%M} ET) {msg['message']}"
-                msg = {**msg, "message": render("", late)[1]}
+            stored, msg, prio, latch = got
             out = chan.post(msg)
             self._note_request(ch)
             if out == "sent":
@@ -867,12 +962,15 @@ class Alerts:
                 sent += 1
                 if prio >= 5:
                     self._unmark(str(msg.get("id", "")))
-            elif out == "refused":  # W5: a page its channel now refuses is dropped, never kept blocking the queue
+                if latch is not None:
+                    self._latch(ch, latch, "sent")
+            elif out in ("refused", "blocked"):  # W5: a page its channel now refuses is dropped, never kept blocking
                 f.unlink(missing_ok=True)
                 dropped += 1
+                self._unlatch(ch, latch)
                 if prio >= 5 and self._lost_on_refusal(ch, msg):
-                    lost += 1
-                if chan.holds_on_refusal:
+                    lost.append(str(msg.get("id", "")))
+                if out == "blocked":
                     self._hold(ch)
                     break
                 continue
@@ -883,20 +981,66 @@ class Alerts:
                 break
             if chan.retry_gap_s:
                 break
-        return Flushed(sent, dropped, lost)
+        return Flushed(sent, dropped, len(lost), tuple(lost))
+
+    def _spooled(self, ch: str, f: Path) -> tuple[dict[str, Any], dict[str, Any], int, str | None] | None:
+        """(stored, to send, priority, latch) for one spool file; None when it was unreadable or expired (removed, and
+        an expired copy's latch cleared). A page older than two minutes carries the "(delayed: ...)" prefix; an
+        emergency older than `pushover.STALE_EMERGENCY_S` is marked stale (Pushover sends it as high, not 2)."""
+        try:
+            msg = json.loads(f.read_text(encoding="utf-8"))
+            msg.setdefault("key", "page")
+            raised = dt.datetime.fromisoformat(msg["at"])
+            age = _now() - raised
+            prio = int(msg.get("priority", 3))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            f.unlink(missing_ok=True)
+            return None
+        latch = msg.get("latch") if isinstance(msg.get("latch"), str) else None
+        if age > (SPOOL_MAX_AGE_URGENT if prio >= 4 else SPOOL_MAX_AGE):
+            f.unlink(missing_ok=True)
+            self._unlatch(ch, latch)
+            return None
+        out = msg
+        if age > LATE_AFTER:
+            late = f"(delayed: raised {raised.astimezone(ET):%Y-%m-%d %H:%M} ET) {msg['message']}"
+            out = {**out, "message": render("", late)[1]}
+        if prio >= 5 and age.total_seconds() > pushover.STALE_EMERGENCY_S:
+            out = {**out, "stale": True}
+        return msg, out, prio, latch
 
     def _lost_on_refusal(self, ch: str, msg: dict[str, Any]) -> bool:
         """A refused priority-5 page is lost unless another channel sent it already (its marker is gone) or still
-        holds it in its spool. A page from core 0.2.0's spool had one channel only."""
+        holds it in its spool. The marker is claimed by removing it, so only one caller counts the page."""
         page_id = str(msg.get("id", ""))
-        if isinstance(msg.get("channels"), list):
-            if not self._is_marked(page_id):
+        raw = msg.get("channels")
+        channels = [str(c) for c in raw] if isinstance(raw, list) else [ch]
+        for other in channels:
+            if (
+                other != ch
+                and other in self._by_name
+                and any(p.name.endswith(f"-{page_id}.json") for p in self._files(other))
+            ):
                 return False
-            for other in self.channels:
-                if other.name != ch and any(p.name.endswith(f"-{page_id}.json") for p in self._files(other.name)):
-                    return False
-        self._unmark(page_id)
+        try:
+            (self._marks() / f"{page_id}.json").unlink()
+        except OSError:
+            return False  # sent elsewhere, already counted, or claimed by another caller
         return True
+
+    def _holds_latch(self, ch: str, latch: str) -> bool:
+        """`ch`'s spool holds a priority-5 copy for `latch` that the 60 s rule still covers (its marker is there). A
+        copy without a marker (already counted lost, or never marked) never stands in for a new page."""
+        for f in self._files(ch):
+            with contextlib.suppress(OSError, ValueError, AttributeError, TypeError):
+                held = json.loads(f.read_text(encoding="utf-8"))
+                if (
+                    held.get("latch") == latch
+                    and int(held.get("priority", 0)) >= 5
+                    and self._is_marked(str(held["id"]))
+                ):
+                    return True
+        return False
 
     def _note_request(self, ch: str) -> None:
         now = self._clock()
@@ -909,13 +1053,16 @@ class Alerts:
                 (d / ".last").write_text(repr(now), encoding="utf-8")
 
     def _last(self, ch: str) -> float:
+        """The channel's previous request. A time in the future (the wall clock stepped back) counts as absent, so a
+        clock step never stalls the retries."""
         with self._mu:
             mem = self._last_request.get(ch, float("-inf"))
         try:
             disk = float((self.root / "spool" / ch / ".last").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             disk = float("-inf")
-        return max(mem, disk)
+        now = self._clock()
+        return max((t for t in (mem, disk) if t <= now + FUTURE_SLACK_S), default=float("-inf"))
 
     def _hold(self, ch: str) -> None:
         with contextlib.suppress(OSError):
@@ -935,21 +1082,35 @@ class Alerts:
     def _bucket(self) -> int:
         return int(self._clock() // REPAGE_S)
 
-    def _latched(self, ch: str, latch: str) -> bool:
+    def _latched(self, ch: str, latch: str, sent_only: bool = False) -> bool:
+        """`ch` already took the page for `latch`. With `sent_only` (priority 5) only a latch the channel set when it
+        sent the page counts: never one from a spooled copy, nor a core 0.2.0 latch."""
         try:
             with _locked(self.root):
                 state = _read_state(self.root)
         except OSError:
             return False  # no state: page anyway rather than stay silent
-        if (state.get(f"{ch}|{latch}") or {}).get("firing"):
+        mine = state.get(f"{ch}|{latch}") or {}
+        if isinstance(mine, dict) and mine.get("firing") and (not sent_only or mine.get("via") == "sent"):
             return True
-        return ch == self._legacy and bool((state.get(latch) or {}).get("firing"))  # a core 0.2.0 latch
+        if sent_only or ch != self._legacy:
+            return False
+        old = state.get(latch) or {}
+        return isinstance(old, dict) and bool(old.get("firing"))  # a core 0.2.0 latch
 
-    def _latch(self, ch: str, latch: str) -> None:
+    def _latch(self, ch: str, latch: str, via: str) -> None:
         with contextlib.suppress(OSError), _locked(self.root):
             state = self._pruned(_read_state(self.root))
-            state[f"{ch}|{latch}"] = {"firing": True, "since": _now().isoformat()}
+            state[f"{ch}|{latch}"] = {"firing": True, "via": via, "since": _now().isoformat()}
             _write_state(self.root, state)
+
+    def _unlatch(self, ch: str, latch: str | None) -> None:
+        if latch is None:
+            return
+        with contextlib.suppress(OSError), _locked(self.root):
+            state = _read_state(self.root)
+            if state.pop(f"{ch}|{latch}", None) is not None:
+                _write_state(self.root, state)
 
     def _pruned(self, state: dict[str, Any]) -> dict[str, Any]:
         """Drop latches of buckets more than two days old, so the state file stays small."""
@@ -979,15 +1140,25 @@ class Pager:
     from a full queue, or sent on no channel within 60 s of `fire`) is NOT swallowed. It is counted in `lost` and the
     `PageLostError` is re-raised in the caller's thread by the next `fire`, `resolve`, `check` or `close`. The caller
     must treat it as fail closed: stop entries (disarm) at once and keep managing exits. Trading loops call `check()`
-    in their entry gate; it does no IO."""
+    in their entry gate; it does no IO. The 60 s rule in memory runs on `monotonic`, so a wall-clock step cannot
+    defer it; `close` counts every priority-5 page it leaves unsent as lost."""
 
-    def __init__(self, alerts: Alerts, maxsize: int = 64, *, tick_s: float = 1.0, flush_every_s: float = 5.0) -> None:
+    def __init__(
+        self,
+        alerts: Alerts,
+        maxsize: int = 64,
+        *,
+        tick_s: float = 1.0,
+        flush_every_s: float = 5.0,
+        monotonic: Callable[[], float] = time.monotonic,
+    ) -> None:
         self.alerts = alerts
+        self._mono = monotonic
         self.dropped = 0
         self.lost = 0
         self._pending: PageLostError | None = None
         self._mu = threading.Lock()
-        self._open: dict[str, _Page] = {}  # priority-5 pages not yet settled
+        self._open: dict[str, tuple[_Page, float]] = {}  # priority-5 pages not yet settled, with their monotonic time
         self._reported: set[str] = set()
         self._deferred: list[_Page] = []
         self._tick_s, self._flush_every_s = tick_s, flush_every_s
@@ -1038,6 +1209,21 @@ class Pager:
         self._stop.set()
         self._watch.join(max(0.0, deadline - time.monotonic()))
         self._sweep()
+        left: list[_Page] = []
+        for q in self._queues.values():  # pages no thread reached in time
+            while True:
+                try:
+                    item = q.get_nowait()
+                except queue.Empty:
+                    break
+                if item is not None and item[0] == "page":
+                    left.append(item[1])
+        with self._mu:
+            left += [p for p, _ in self._open.values()]
+        for p in left:
+            if p.priority >= 5 and not p.sent_any and not p.loss_reported:
+                p.loss_reported = True
+                self._lose(p.id)
         self.check()
 
     # ---- internals -------------------------------------------------------------------------------------------------
@@ -1065,7 +1251,7 @@ class Pager:
             return
         if page.priority >= 5:
             with self._mu:
-                self._open[page.id] = page
+                self._open[page.id] = (page, self._mono())
         for name in page.channels:
             if not self._put(name, ("page", page)):
                 if page.priority >= 5:
@@ -1107,7 +1293,7 @@ class Pager:
                 if time.monotonic() - last_flush >= self._flush_every_s:
                     last_flush = time.monotonic()
                     with contextlib.suppress(Exception):
-                        self.alerts._collect(self.alerts._flush_channel(name).lost)
+                        self.alerts._collect(self.alerts._flush_channel(name).lost_ids)
                 self._take()
                 continue
             if item is None:
@@ -1128,8 +1314,8 @@ class Pager:
             self._queues[name].task_done()
 
     def _take(self) -> None:
-        for _ in range(self.alerts._take_losses()):
-            self._lose()
+        for page_id in self.alerts._take_losses():
+            self._lose(page_id)
 
     def _watchdog(self) -> None:
         while not self._stop.wait(self._tick_s):
@@ -1147,12 +1333,12 @@ class Pager:
         self._take()
 
     def _overdue_in_memory(self) -> None:
-        now = self.alerts._clock()
+        now = self._mono()
         with self._mu:
             late = [
                 p
-                for p in self._open.values()
-                if not p.sent_any and not p.loss_reported and now - p.raised > P5_SEND_WITHIN_S
+                for p, at in self._open.values()
+                if not p.sent_any and not p.loss_reported and now - at > P5_SEND_WITHIN_S
             ]
         for p in late:
             p.loss_reported = True  # a plain flag: the caller's thread never waits on a page's lock
