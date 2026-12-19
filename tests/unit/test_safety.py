@@ -38,7 +38,9 @@ from tests.unit.helpers import (
     arm_doc,
 )
 
-POLICY = AccountPolicy(allow={"live-main": FAKE_LIVE_ACCOUNT}, deny=frozenset({DENIED_ACCOUNT}))
+POLICY = AccountPolicy(
+    env=Environment.LIVE, account_ref="live-main", account_number=FAKE_LIVE_ACCOUNT, deny=frozenset({DENIED_ACCOUNT})
+)
 
 
 # ---- PR #715: the live flag ------------------------------------------------------------------------------------
@@ -85,7 +87,8 @@ def test_arming_record_validates_against_the_control_contract() -> None:
 @pytest.mark.parametrize(
     "over",
     [
-        {"env": "paper"},
+        {"env": "sandbox"},
+        {"env": "Paper"},
         {"account_ref": "12345678"},
         {"account_ref": "acct-1234"},
         {"budgets": []},
@@ -139,18 +142,20 @@ def test_assert_armed_fails_closed_on_account_mismatch() -> None:
     assert OTHER_ACCOUNT not in str(e.value)
 
 
-def test_assert_armed_refuses_a_denylisted_account_even_if_allowlisted_elsewhere() -> None:
-    policy = AccountPolicy(
-        allow={"live-main": FAKE_LIVE_ACCOUNT, "live-two": OTHER_ACCOUNT}, deny=frozenset({DENIED_ACCOUNT})
-    )
+def test_assert_armed_refuses_a_denylisted_account() -> None:
     rec = ArmingRecord.from_dict(arm_doc())
-    assert "ACCOUNT_DENYLISTED" in arming_violations(rec, NOW, DENIED_ACCOUNT, Environment.LIVE, policy)
+    assert arming_violations(rec, NOW, DENIED_ACCOUNT, Environment.LIVE, POLICY) == [
+        "ACCOUNT_DENYLISTED",
+        "ACCOUNT_MISMATCH",
+    ]
 
 
 def test_assert_armed_refuses_a_paper_shaped_account() -> None:
-    policy = AccountPolicy(allow={"live-main": FAKE_PAPER_ACCOUNT}, deny=frozenset())
     rec = ArmingRecord.from_dict(arm_doc())
-    assert arming_violations(rec, NOW, FAKE_PAPER_ACCOUNT, Environment.LIVE, policy) == ["ACCOUNT_IS_PAPER"]
+    assert arming_violations(rec, NOW, FAKE_PAPER_ACCOUNT, Environment.LIVE, POLICY) == [
+        "ACCOUNT_IS_PAPER",
+        "ACCOUNT_MISMATCH",
+    ]
 
 
 @pytest.mark.parametrize("acct", [None, "", "  ", 12345678, "ab-cd", "Z" * 40])
@@ -175,14 +180,22 @@ def test_assert_armed_refuses_a_naive_time() -> None:
 
 def test_account_policy_loads_from_a_file(tmp_path: Path) -> None:
     p = tmp_path / "accounts.json"
-    p.write_text(json.dumps({"allow": {"live-main": FAKE_LIVE_ACCOUNT}, "deny": [DENIED_ACCOUNT]}))
+    p.write_text(json.dumps({"env": "live", "allow": {"live-main": FAKE_LIVE_ACCOUNT}, "deny": [DENIED_ACCOUNT]}))
     pol = AccountPolicy.from_file(p)
     assert pol.violations("live-main", FAKE_LIVE_ACCOUNT) == []
 
 
 @pytest.mark.parametrize(
     "content",
-    ["", "{", "[]", '{"allow": {}}', '{"allow": [], "deny": []}', '{"allow": {}, "deny": [], "x": 1}'],
+    [
+        "",
+        "{",
+        "[]",
+        '{"allow": {}}',
+        '{"allow": [], "deny": []}',
+        '{"allow": {}, "deny": [], "x": 1}',
+        '{"allow": {"live-main": "ZZ000111"}, "deny": ["ZZ000999"]}',
+    ],
 )
 def test_account_policy_unreadable_or_malformed_raises(tmp_path: Path, content: str) -> None:
     p = tmp_path / "accounts.json"
@@ -198,12 +211,16 @@ def test_account_policy_missing_file_raises(tmp_path: Path) -> None:
 
 def test_account_policy_rejects_an_account_both_allowed_and_denied() -> None:
     with pytest.raises(AccountPolicyError):
-        AccountPolicy(allow={"live-main": FAKE_LIVE_ACCOUNT}, deny=frozenset({FAKE_LIVE_ACCOUNT.lower()}))
+        AccountPolicy(
+            env=Environment.LIVE,
+            account_ref="live-main",
+            account_number=FAKE_LIVE_ACCOUNT,
+            deny=frozenset({FAKE_LIVE_ACCOUNT.lower()}),
+        )
 
 
-def test_empty_allowlist_refuses_everything() -> None:
-    pol = AccountPolicy(allow={}, deny=frozenset())
-    assert pol.violations("live-main", FAKE_LIVE_ACCOUNT) == ["ACCOUNT_REF_NOT_ALLOWED"]
+def test_another_ref_is_refused() -> None:
+    assert POLICY.violations("live-two", FAKE_LIVE_ACCOUNT) == ["ACCOUNT_REF_NOT_ALLOWED"]
 
 
 def test_no_account_number_is_hard_coded_in_the_package() -> None:
@@ -350,12 +367,14 @@ def test_mask_account_exact_output(raw: str, want: str) -> None:
     assert mask_account(raw) == want
 
 
-def test_account_policy_normalises_allow_and_deny() -> None:
+def test_account_policy_normalises_number_and_deny() -> None:
     pol = AccountPolicy(
-        allow={"live-main": f" {FAKE_LIVE_ACCOUNT.lower()} "},
+        env=Environment.LIVE,
+        account_ref="live-main",
+        account_number=f" {FAKE_LIVE_ACCOUNT.lower()} ",
         deny=frozenset({f"{DENIED_ACCOUNT.lower()} ", OTHER_ACCOUNT}),
     )
-    assert pol.allow == {"live-main": FAKE_LIVE_ACCOUNT}
+    assert pol.account_number == FAKE_LIVE_ACCOUNT
     assert pol.deny == frozenset({DENIED_ACCOUNT, OTHER_ACCOUNT})
     assert isinstance(pol.deny, frozenset)
     assert pol.violations("live-main", FAKE_LIVE_ACCOUNT.lower()) == []
@@ -363,60 +382,38 @@ def test_account_policy_normalises_allow_and_deny() -> None:
 
 
 @pytest.mark.parametrize(
-    ("allow", "deny"),
+    ("number", "deny"),
     [
-        ({"live-main": "ab-cd"}, frozenset[str]()),
-        ({"live-main": cast(Any, 12345678)}, frozenset[str]()),
-        ({}, frozenset({"ZZ"})),
-        ({}, frozenset({cast(Any, None)})),
+        ("ab-cd", frozenset({"ZZ000999"})),
+        (cast(Any, 12345678), frozenset({"ZZ000999"})),
+        ("ZZ000111", frozenset({"ZZ"})),
+        ("ZZ000111", frozenset({cast(Any, None)})),
     ],
 )
-def test_account_policy_malformed_number_has_exact_error(allow: dict[str, str], deny: frozenset[str]) -> None:
+def test_account_policy_malformed_number_has_exact_error(number: str, deny: frozenset[str]) -> None:
     with pytest.raises(AccountPolicyError) as e:
-        AccountPolicy(allow=allow, deny=deny)
+        AccountPolicy(env=Environment.LIVE, account_ref="live-main", account_number=number, deny=deny)
     assert e.value.codes == ("ACCOUNT_POLICY_INVALID",)
-    assert e.value.detail == "an account number is malformed"
-    assert str(e.value) == "ACCOUNT_POLICY_INVALID: an account number is malformed"
-    assert isinstance(e.value.__cause__, ArmingError)
-
-
-def test_account_policy_overlap_counts_accounts_in_the_message() -> None:
-    with pytest.raises(AccountPolicyError) as e:
-        AccountPolicy(
-            allow={"live-main": FAKE_LIVE_ACCOUNT, "live-two": OTHER_ACCOUNT},
-            deny=frozenset({FAKE_LIVE_ACCOUNT.lower(), OTHER_ACCOUNT, DENIED_ACCOUNT}),
-        )
-    assert e.value.codes == ("ACCOUNT_POLICY_INVALID",)
-    assert e.value.detail == "2 account(s) both allowed and denied"
-    with pytest.raises(AccountPolicyError) as e:
-        AccountPolicy(allow={"live-main": FAKE_LIVE_ACCOUNT}, deny=frozenset({FAKE_LIVE_ACCOUNT}))
-    assert str(e.value) == "ACCOUNT_POLICY_INVALID: 1 account(s) both allowed and denied"
-
-
-def test_account_policy_rejects_one_account_under_two_refs() -> None:
-    with pytest.raises(AccountPolicyError) as e:
-        AccountPolicy(allow={"live-main": FAKE_LIVE_ACCOUNT, "live-two": FAKE_LIVE_ACCOUNT.lower()}, deny=frozenset())
-    assert e.value.codes == ("ACCOUNT_POLICY_INVALID",)
-    assert e.value.detail == "one account under two refs"
-    assert str(e.value) == "ACCOUNT_POLICY_INVALID: one account under two refs"
-
-
-def test_account_policy_keeps_ref_keys_as_given() -> None:
-    pol = AccountPolicy(allow={"live-main": FAKE_LIVE_ACCOUNT, "live-two": OTHER_ACCOUNT}, deny=frozenset())
-    assert pol.allow == {"live-main": FAKE_LIVE_ACCOUNT, "live-two": OTHER_ACCOUNT}
-    assert pol.deny == frozenset()
+    assert e.value.detail == "number"
+    assert str(e.value) == "ACCOUNT_POLICY_INVALID: number"
+    assert e.value.__cause__ is None
 
 
 def test_account_policy_from_file_exact_result(tmp_path: Path) -> None:
     p = tmp_path / "accounts.json"
     p.write_text(
-        json.dumps({"allow": {"live-main": FAKE_LIVE_ACCOUNT.lower()}, "deny": [DENIED_ACCOUNT, OTHER_ACCOUNT]}),
+        json.dumps(
+            {"env": "live", "allow": {"live-main": FAKE_LIVE_ACCOUNT.lower()}, "deny": [DENIED_ACCOUNT, OTHER_ACCOUNT]}
+        ),
         encoding="utf-8",
     )
     pol = AccountPolicy.from_file(p)
-    assert pol == AccountPolicy(allow={"live-main": FAKE_LIVE_ACCOUNT}, deny=frozenset({DENIED_ACCOUNT, OTHER_ACCOUNT}))
-    assert pol.allow == {"live-main": FAKE_LIVE_ACCOUNT}
-    assert pol.deny == frozenset({DENIED_ACCOUNT, OTHER_ACCOUNT})
+    assert pol == AccountPolicy(
+        env=Environment.LIVE,
+        account_ref="live-main",
+        account_number=FAKE_LIVE_ACCOUNT,
+        deny=frozenset({DENIED_ACCOUNT, OTHER_ACCOUNT}),
+    )
 
 
 def test_account_policy_from_file_missing_has_exact_error(tmp_path: Path) -> None:
@@ -439,28 +436,38 @@ def test_account_policy_from_file_bad_json_has_exact_error(tmp_path: Path, conte
     assert str(e.value) == "ACCOUNT_POLICY_UNREADABLE: JSONDecodeError"
 
 
+_ALLOW = {"live-main": "ZZ000111"}
+
+
 @pytest.mark.parametrize(
-    "doc",
+    ("doc", "word"),
     [
-        [],
-        "allow",
-        {"allow": {}},
-        {"deny": []},
-        {"allow": {}, "deny": [], "x": 1},
-        {"allow": [], "deny": []},
-        {"allow": {}, "deny": {}},
-        {"allow": {}, "deny": DENIED_ACCOUNT},
-        {"allow": None, "deny": []},
+        ([], "keys"),
+        ("allow", "keys"),
+        ({"allow": _ALLOW, "deny": ["ZZ000999"]}, "keys"),
+        ({"env": "live", "allow": _ALLOW}, "keys"),
+        ({"env": "live", "deny": ["ZZ000999"]}, "keys"),
+        ({"env": "live", "allow": _ALLOW, "deny": ["ZZ000999"], "x": 1}, "keys"),
+        ({"env": "LIVE", "allow": _ALLOW, "deny": ["ZZ000999"]}, "env"),
+        ({"env": "live", "allow": [], "deny": ["ZZ000999"]}, "allow"),
+        ({"env": "live", "allow": {}, "deny": ["ZZ000999"]}, "allow"),
+        ({"env": "live", "allow": None, "deny": ["ZZ000999"]}, "allow"),
+        ({"env": "live", "allow": {**_ALLOW, "live-two": "ZZ000222"}, "deny": ["ZZ000999"]}, "allow"),
+        ({"env": "live", "allow": _ALLOW, "deny": {}}, "deny"),
+        ({"env": "live", "allow": _ALLOW, "deny": "ZZ000999"}, "deny"),
+        ({"env": "live", "allow": _ALLOW, "deny": []}, "deny"),
+        ({"env": "live", "allow": _ALLOW, "deny": [None]}, "number"),
+        ({"env": "live", "allow": {"live-main": None}, "deny": ["ZZ000999"]}, "number"),
     ],
 )
-def test_account_policy_from_file_wrong_shape_has_exact_error(tmp_path: Path, doc: object) -> None:
+def test_account_policy_from_file_wrong_shape_has_exact_error(tmp_path: Path, doc: object, word: str) -> None:
     p = tmp_path / "accounts.json"
     p.write_text(json.dumps(doc), encoding="utf-8")
     with pytest.raises(AccountPolicyError) as e:
         AccountPolicy.from_file(p)
     assert e.value.codes == ("ACCOUNT_POLICY_INVALID",)
-    assert e.value.detail == "expected exactly allow (object) and deny (list)"
-    assert str(e.value) == "ACCOUNT_POLICY_INVALID: expected exactly allow (object) and deny (list)"
+    assert e.value.detail == word
+    assert str(e.value) == f"ACCOUNT_POLICY_INVALID: {word}"
 
 
 @pytest.mark.parametrize(
@@ -553,7 +560,7 @@ def test_arming_record_without_a_type_is_not_an_arm_record() -> None:
     assert e.value.detail == "not an arm record"
 
 
-@pytest.mark.parametrize("over", [{"env": "paper"}, {"extra": 1}, {"max_positions": 101}, {"actor": "Owner"}])
+@pytest.mark.parametrize("over", [{"env": "sandbox"}, {"extra": 1}, {"max_positions": 101}, {"actor": "Owner"}])
 def test_arming_record_contract_problems_are_listed_in_the_detail(over: dict[str, object]) -> None:
     doc = arm_doc(**over)
     problems = contracts.errors("control", doc)
@@ -712,6 +719,9 @@ def test_arming_violations_env_must_be_the_records_env() -> None:
 
 def test_arming_violations_checks_the_records_account_ref() -> None:
     rec = dataclasses.replace(ArmingRecord.from_dict(arm_doc()), account_ref="live-two")
-    policy = AccountPolicy(allow={"live-main": FAKE_LIVE_ACCOUNT, "live-two": OTHER_ACCOUNT}, deny=frozenset())
+    policy = AccountPolicy(
+        env=Environment.LIVE, account_ref="live-two", account_number=OTHER_ACCOUNT, deny=frozenset({DENIED_ACCOUNT})
+    )
     assert arming_violations(rec, NOW, OTHER_ACCOUNT, Environment.LIVE, policy) == []
     assert arming_violations(rec, NOW, FAKE_LIVE_ACCOUNT, Environment.LIVE, policy) == ["ACCOUNT_MISMATCH"]
+    assert arming_violations(rec, NOW, OTHER_ACCOUNT, Environment.LIVE, POLICY) == ["ACCOUNT_REF_NOT_ALLOWED"]

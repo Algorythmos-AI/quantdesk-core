@@ -7,11 +7,11 @@ cannot drift between services.
 | Module | What it does |
 |---|---|
 | `contracts/` | JSON Schemas (draft 2020-12, closed objects) for intents, order events, control records, snapshots, readiness, the calendar, health and the routines' ingest documents, with `contracts.lock.json`. See `contracts/README.md`. |
-| `quantdesk_core.safety` | `ArmingRecord`, `assert_armed` (expiry, environment, account), the fail-closed live flag (#715), `AccountPolicy` allow and deny lists from config, `DisarmReason`. |
+| `quantdesk_core.safety` | `ArmingRecord`, `assert_armed` (expiry, environment, account), the fail-closed live flag (#715), `AccountPolicy` from the owner's file (its `env`, exactly one allowed account, a non-empty deny list; the account-prefix check follows the env, D-032), `DisarmReason`. |
 | `quantdesk_core.ledger` | Hash-chained, fsynced JSONL journal; `create` starts one, and a missing or empty journal is a break; `verify_chain`, `anchor`, `verify_anchor`; `LedgerWriteError` (fail closed, H4). |
 | `quantdesk_core.ids` | `canonical_json`, deterministic `intent_id`, client order ids, `compare_terms` for duplicates (H3). |
 | `quantdesk_core.clock` | `ny_now`, an injected broker calendar with coverage and half days (no weekday fallback, M4), expiry days (H8), `SkewMonitor`, strict macro rows (#725). |
-| `quantdesk_core.config` | `Environment` (only `live`), `base_url_for` (the one place for hosts, M1), secrets from `/run/secrets` files only. |
+| `quantdesk_core.config` | `Environment` (`live`, or `paper` for the owner's own paper account, D-032; chosen only by the account policy), `base_url_for` (the one place for hosts, M1), `read_broker_keys` (the env's key pair present, every other pair absent), secrets from `/run/secrets` files only. |
 | `quantdesk_core.kill` | `KillState` 1/2/3, `KillFiles` with a root file for every engine (#709); unreadable is on; clearing needs a reason code. |
 | `quantdesk_core.alerts`, `telegram`, `pushover`, `hc`, `sanitise` | Pages on Telegram (every priority; required secret files `qd_telegram_bot_token`, `qd_telegram_chat_id`) and, for priorities 4 and 5, Pushover (decision D-031; optional secret files `qd_pushover_app_token`, `qd_pushover_user_key`, off when missing, malformed or holding the `__qd_absent__` marker), with a spool and dedupe latches per channel, a priority-5 page lost when no channel sent it within 60 s, and `probe()` for the 09:05 pager check; healthchecks.io pings. Pages never carry a symbol, price or account number (#637). |
 | `quantdesk_core.publish` | HMAC-SHA256 signed POSTs to quantdesk-api, and `verify` for the receiver. |
@@ -71,7 +71,8 @@ every run since). The survivors judged equivalent, by cause and by id, are in
 - It never talks to a broker, holds a key, places an order, or arms trading. Those belong to quantdesk-execution and
   the owner.
 - It never reads a secret from an environment variable or a dotenv file, and never prints one.
-- It never contains a paper profile, a simulator, a shadow mode, a dry-run flag or a fixture switch.
+- It never contains a simulator, a shadow mode, a dry-run flag, a fixture switch, or any setting that
+  selects an environment: only the owner's account policy names `live` or `paper` (D-032).
 - It never falls back: a missing calendar, an unreadable kill file, a broken journal or an unknown live-flag value
   all mean "do not trade".
 - It never puts a symbol, a price or an account number in a page.
