@@ -5,7 +5,10 @@ screen, and give it to anyone who holds the bot token or the application token a
 guard here (counts, closed-set words, reason codes, dates, times, R and %). `scrub` is the last line of defence and
 removes anything that looks like:
 
-  * a URL, an e-mail address, a host path, or a host name without a scheme (`hc-ping.com/key`);
+  * a URL, an e-mail address, a host path, or a host name without a scheme (`hc-ping.com/key`). The one exception
+    is a data-family name in `DATA_FAMILIES` (`calendar.macro`), kept when it stands alone: exactly that text, lower
+    case, with no path, port or further label on either side. It is a fixed word from a closed set, so it carries
+    nothing but itself (before 0.4.0 it was scrubbed to `(host)` and a pipeline-check page said "(host): 1 failed");
   * a Telegram bot token (`<digits>:<secret>`);
   * a dollar amount, or a decimal number that is not an R multiple or a percentage (a price);
   * a price-like number in front of an R (`450R`, three or more integer digits; the R stays);
@@ -57,6 +60,34 @@ _BIG_R: Final = re.compile(r"(?<![\w.])[-+]?\d{3,}(?:\.\d+)?(?=R\b)", re.ASCII)
 _HOST: Final = re.compile(r"\b(?:[a-z0-9-]+\.)+[a-z]{2,}\b(?:/\S*)?", re.I | re.ASCII)
 _LOWER_TICKER: Final = re.compile(r"(?<=[$#/(\[])[a-z]{1,5}\b|\b[a-z]{1,5}(?=[/)\]]|:\S)", re.ASCII)
 _MARKERS: Final = frozenset({"n", "id", "sym", "usd", "url", "addr", "path", "host"})
+# The data families a pipeline check names in a page (options-clone `pipeline_check.FAMILIES`). Closed: a new family is
+# added here, in a core release, before an engine pages it; until then it reads "(host)", never anything else.
+DATA_FAMILIES: Final = frozenset(
+    {
+        "data.reachable",
+        "data.snapshot",
+        "options.present",
+        "options.session",
+        "options.built_from",
+        "options.tape",
+        "options.close",
+        "options.levels",
+        "options.listing",
+        "focus.present",
+        "focus.premarket",
+        "focus.tradeable",
+        "focus.earnings",
+        "radar.present",
+        "radar.date",
+        "radar.fresh",
+        "radar.close",
+        "radar.premarket",
+        "calendar.macro",
+        "calendar.earnings",
+        "calendar.sessions",
+    }
+)
+_GLUE: Final = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-./@:")
 _TRADE: Final = r"(?:filled|fills?|bought|buy|sold|sell|calls?|puts?|strike|stop|limit|shares?|x|at|px|tp|sl)"
 _TRADE_WORDS: Final = frozenset(
     [
@@ -213,6 +244,21 @@ def _sep_digits(m: re.Match[str]) -> str:
     return _sep_digits_text(m.group(0))
 
 
+def _host(m: re.Match[str]) -> str:
+    """`(host)`, unless the match is exactly a data family standing alone: nothing glued before it, and after it only
+    the end, a space, or a punctuation mark that is not part of a host (a colon only when a space or the end follows)."""
+    t, a, b = m.string, m.start(), m.end()
+    before = t[a - 1 : a]
+    after = t[b : b + 1]
+    if (
+        m.group(0) in DATA_FAMILIES
+        and before not in _GLUE
+        and (after not in _GLUE or (after == ":" and t[b + 1 : b + 2] in ("", " ")))
+    ):
+        return m.group(0)
+    return "(host)"
+
+
 def _lower_ticker(m: re.Match[str]) -> str:
     return m.group(0) if m.group(0) in _MARKERS else "(sym)"
 
@@ -247,7 +293,7 @@ def _pass(t: str) -> str:
     t = _BOT_TOKEN.sub("(id)", t)
     t = _EMAIL.sub("(addr)", t)
     t = _PATH.sub("(path)", t)
-    t = _HOST.sub("(host)", t)
+    t = _HOST.sub(_host, t)
     t = _MONEY.sub("(usd)", t)
     t = _CASHTAG.sub("(sym)", t)
     t = _OCC.sub("(sym)", t)
