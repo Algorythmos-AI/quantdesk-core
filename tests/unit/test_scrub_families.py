@@ -133,3 +133,39 @@ def test_a_family_in_brackets_survives(fam: str) -> None:
 def test_versions_and_codes_are_not_hosts() -> None:
     for msg in ("journal_failure: 2", "core 0.4.0", "v1.2.3", "options.built_from: 1 failed"):
         assert scrub(msg) == msg
+
+
+@pytest.mark.parametrize(
+    "msg",
+    [
+        "calendar.macro) next",  # the family starts the text: the walk back stops at 0
+        "x (radar.date",  # the family ends the text: the walk forward stops at the end
+        "(data.snapshot.",  # a full stop after the family is not part of it
+        "(focus.earnings)",
+        "a (options.tape) b",
+        "(radar.premarket), (data.reachable)",
+        "calendar.macro:",
+        "calendar.macro: 1",
+        "radar.date.",
+    ],
+)
+def test_family_boundaries_exact(msg: str) -> None:
+    assert scrub(msg) == msg
+
+
+@pytest.mark.parametrize(
+    ("msg", "want"),
+    [
+        ("(xcalendar.macro)", "((host))"),  # glued letters make another name
+        ("(calendar.macrox)", "((host))"),
+        ("(calendar.macro_x)", "(calendar.macro_x)"),  # not a host (no TLD-like last label), not a family either
+        ("(a.calendar.macro)", "((host))"),
+        ("(macro)", "((sym))"),  # a family's last word alone is still a ticker shape
+        ("(calendar)", "(calendar)"),
+        ("calendar.macro:x", "(host):x"),
+        ("calendar.macro.x", "(host).x"),
+        ("calendar.macro:.", "(host):."),
+    ],
+)
+def test_family_look_alikes_exact(msg: str, want: str) -> None:
+    assert scrub(msg) == want
