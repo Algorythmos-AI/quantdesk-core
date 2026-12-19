@@ -258,7 +258,7 @@ def _host(m: re.Match[str]) -> str:
     if (
         m.group(0) in DATA_FAMILIES
         and before not in _GLUE
-        and (after not in _GLUE or (after in ":." and t[b + 1 : b + 2] in ("", " ")))
+        and (after not in _GLUE or (after in (":", ".") and t[b + 1 : b + 2] in ("", " ")))
     ):
         return m.group(0)
     return "(host)"

@@ -68,5 +68,35 @@ equivalent or owed below.
 - safety (3): `x_arming_violations__mutmut_18` (one `Environment` member; killed since 0.4.0),
   `xǁAccountPolicyǁfrom_file__mutmut_5` (`UTF-8`); `xǁAccountPolicyǁfrom_file__mutmut_3` killed.
 
-Core 0.4.0 (D-032, run 50432085043 on #16): 1777 killed of 1806 and 29 survivors, the ones above less
-`x_arming_violations__mutmut_18`. The rewritten `AccountPolicy` and `arming_violations` leave only `from_file__mutmut_5`.
+Core 0.4.0 (D-032, #16), before `config.py` and `sanitise.py` were mutated: run 50432364177 on `18b7fdc`, 1777 killed
+of 1806 and 29 survivors, the ones above less `x_arming_violations__mutmut_18`.
+
+## Core 0.4.0: `config.py` and `sanitise.py` mutated too
+
+From 0.4.0 `paths_to_mutate` also holds `config.py` and `sanitise.py` (the review of #16). That adds 773 mutants and
+about a minute to the job (2 min 38 s against 1 min 28 s). Run 50440436175 on `f5f0e7a`: 2287 caught of
+2579 (88.7 %), floor 80 %; the 29 above are unchanged.
+
+Code new in 0.4.0, every non-killed mutant checked by hand (generated with mutmut's own `create_mutants_for_file` and
+compared with the original):
+
+- `safety.xǁAccountPolicyǁfrom_file__mutmut_8`, `config.x__broker_file__mutmut_8`: `"utf-8"` → `"UTF-8"` (the same
+  codec, as in the table).
+- `config.x_read_broker_keys__mutmut_29`: `and` → `or` in the `assert` that narrows the key pair's type for mypy; the
+  `all(isinstance(v, str) ...)` check above has already refused the pair unless both are strings.
+- `sanitise.x__in_family__mutmut_19`: `rstrip(".")` → `rstrip("XX.XX")`; the token is made only of `a`-`z`, `_` and
+  `.`, so the extra `X` changes nothing.
+- `sanitise.x__in_family__mutmut_8` (`a -= 1` → `a = 1`) loops for ever on a family not at the start: a timeout,
+  which the gate counts as caught.
+- `sanitise.x__host__mutmut_18` (`":."` → `"XX:.XX"`) was equivalent (the host pattern is case-insensitive, so a
+  letter is never the character after a match); the check is now a tuple, `(":", ".")`, whose mutants the tests kill.
+
+Owed: code from before 0.4.0, mutated for the first time, not yet reviewed one by one. These are neither claimed
+equivalent nor gaps until each is checked; a test comes first, as above. By function, from run 50440436175:
+
+- config: `FileSecrets.load` 54, `https_url` 22, `http_client` 12, `https_origin` 9, `quiet_http_logs` 6,
+  `_is_empty` 3 (all "suspicious": mutmut flagged the test run, so they are a runner question first);
+  `internal_proxy_url` 16, `read_secret` 8, `http_transport` 3, `internal_label` 3 (survived).
+- sanitise: `_trade_pass` 37, `_pass` 12, `pct` 10, `_big` 6, `_sep_digits_text` 5, `_ticker_word` 5, `exc_name` 5,
+  `r_multiple` 5, `scrub` 5, `_account_like` 2, `_caps` 2, `count` 2, `is_page_safe` 2 (survived); `word` 10, `day` 8,
+  `hhmm` 7 ("no tests": no test reached them in mutmut's stats pass).
