@@ -6,7 +6,7 @@ guard here (counts, closed-set words, reason codes, dates, times, R and %). `scr
 removes anything that looks like:
 
   * an IPv4 literal (`10.0.0.1`), a URL, an e-mail address, a host path, or a host name without a scheme
-    (`hc-ping.com/key`, `qd_api.internal`: labels may hold `_`). The one exception
+    (`hc-ping.com/key`, `qd_api.internal`: any label but the last may hold `_`). The one exception
     is a data-family name in `DATA_FAMILIES` (`calendar.macro`), kept when it stands alone: exactly that text, lower
     case, with no path, port or further label on either side. It is a fixed word from a closed set, so it carries
     nothing but itself (before 0.4.0 it was scrubbed to `(host)` and a pipeline-check page said "(host): 1 failed");
@@ -61,7 +61,9 @@ _BIG_R: Final = re.compile(r"(?<![\w.])[-+]?\d{3,}(?:\.\d+)?(?=R\b)", re.ASCII)
 _HOST: Final = re.compile(
     r"\b(?:[a-z0-9_-]+\.)+[a-z]{2,}\b(?:/\S*)?", re.I | re.ASCII
 )  # `_` in a label: qd_api.internal
-_IPV4: Final = re.compile(r"(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?!\w|\.\d)", re.ASCII)
+# Not followed by a word character or by "." and one (`10.0.0.1.internal` is a host name and goes to _HOST whole); a
+# full stop that ends a sentence is allowed.
+_IPV4: Final = re.compile(r"(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?!\w|\.\w)", re.ASCII)
 _LOWER_TICKER: Final = re.compile(r"(?<=[$#/(\[])[a-z]{1,5}\b|\b[a-z]{1,5}(?=[/)\]]|:\S)", re.ASCII)
 _MARKERS: Final = frozenset({"n", "id", "sym", "usd", "url", "addr", "path", "host"})
 # The data families a pipeline check names in a page (options-clone `pipeline_check.FAMILIES`). Closed: a new family is

@@ -169,3 +169,16 @@ def test_family_boundaries_exact(msg: str) -> None:
 )
 def test_family_look_alikes_exact(msg: str, want: str) -> None:
     assert scrub(msg) == want
+
+
+@pytest.mark.parametrize(
+    ("text", "want"),
+    [
+        ("see 10.0.0.1.aapl now", "see (host) now"),  # an address glued to a label is a host name, all of it
+        ("see 10.0.0.1.internal now", "see (host) now"),
+        ("ip 8.8.8.8. next", "ip (host). next"),
+        ("ip 8.8.8.8.", "ip (host)."),
+    ],
+)
+def test_ipv4_glued_to_a_label_leaves_nothing(text: str, want: str) -> None:
+    assert scrub(text) == want
