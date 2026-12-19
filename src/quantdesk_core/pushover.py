@@ -39,7 +39,7 @@ from urllib.parse import parse_qsl, urlencode
 import httpx
 from pydantic import SecretStr
 
-from quantdesk_core.config import SECRETS_DIR
+from quantdesk_core.config import ABSENT_MARKER, SECRETS_DIR  # the marker moved to config in 0.4.0 (D-032)
 
 DEFAULT_BASE: Final = "https://api.pushover.net"
 HOST: Final = "api.pushover.net"
@@ -48,7 +48,6 @@ VALIDATE_PATH: Final = "/1/users/validate.json"
 ALLOWED_PATHS: Final = frozenset({MESSAGES_PATH, VALIDATE_PATH})
 TOKEN_FILE: Final = "qd_pushover_app_token"  # noqa: S105 — a file name, not a value
 USER_FILE: Final = "qd_pushover_user_key"
-ABSENT_MARKER: Final = "__qd_absent__"
 # Placeholders of a length other than 30, so a body whose Content-Length was not recomputed is visibly wrong.
 TOKEN_PLACEHOLDER: Final = "__qd_pushover_token__"  # noqa: S105 — a placeholder, not a value
 USER_PLACEHOLDER: Final = "__qd_pushover_user__"

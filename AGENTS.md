@@ -2,7 +2,7 @@
 
 This is the shared safety library of a live-money trading platform. A defect here reaches every service.
 
-## Owner-only (D-030)
+## Owner-only (D-030, D-032)
 
 The owner alone:
 
@@ -15,9 +15,13 @@ Agents never see a key, reach the host or the cloud project, arm trading, or pla
 
 ## Rules
 
-1. **Real money, no dummies.** Nothing that ships may contain a shadow mode, paper profile, simulator, fixture switch
-   or dry-run flag. Test doubles live only under `tests/`; `scripts/check_no_test_doubles.py` fails the build on any
-   shipped file or folder named `*fake*`, `*stub*`, `*shadow*`, `*sim*` or `tests`.
+1. **Real money, no dummies.** Nothing that ships may contain a shadow mode, simulator, fixture switch or dry-run
+   flag. No setting, flag or default selects an environment: the owner's account policy may name `env: paper` for the
+   one paper account he opened for QuantDesk (D-032); core derives from it only the trading hosts, the key-pair file
+   names and the account-prefix direction, and no code in the order path branches on it (the page prefix, the api's
+   `ENV_MISMATCH` check and the console's label may). Test doubles live only under `tests/`;
+   `scripts/check_no_test_doubles.py` fails the build on any shipped file or folder named `*fake*`, `*stub*`,
+   `*shadow*`, `*sim*` or `tests`.
 2. **Keys and arming are the owner's.** No code, script or test reads, writes, prints or hard-codes a credential.
    Secrets come only from `/run/secrets/<name>` files (`quantdesk_core.config.FileSecrets`). No dotenv.
 3. **Copy, never import, from `trading-lab-research`**, and only at the pinned commit via `git show`. Every ported

@@ -17,7 +17,7 @@ from quantdesk_core.ids import intent_id_for
 from tests.unit.helpers import arm_doc, intent_doc
 
 DIR = Path(__file__).resolve().parents[2] / "contracts"
-OWN = ("calendar", "control", "health", "intent", "order_event", "readiness", "snapshot")
+OWN = ("calendar", "control", "health", "intent", "order_event", "readiness", "snapshot", "snapshot_v1")
 INGEST = {
     "ingest_radar": "stocksdelta/radar",
     "ingest_options_edition": "stocksdelta/options",
@@ -83,15 +83,16 @@ def test_every_object_is_closed(name: str) -> None:
     assert open_objects == []
 
 
-def test_snapshot_has_no_free_text() -> None:
+@pytest.mark.parametrize("name", ["snapshot", "snapshot_v1"])
+def test_snapshot_has_no_free_text(name: str) -> None:
     free = [
         p
-        for p, n in _nodes(contracts.schema("snapshot"))
+        for p, n in _nodes(contracts.schema(name))
         if (n.get("type") == "string" or (isinstance(n.get("type"), list) and "string" in n["type"]))
         and not ({"pattern", "enum", "const"} & n.keys())
     ]
     assert free == []
-    names = {k for _, n in _nodes(contracts.schema("snapshot")) for k in n.get("properties", {})}
+    names = {k for _, n in _nodes(contracts.schema(name)) for k in n.get("properties", {})}
     assert not names & {"headline", "headlines", "note", "notes", "text", "message", "summary", "why", "title"}
 
 
@@ -233,8 +234,10 @@ def test_control_examples() -> None:
     ]
     for doc in good:
         assert contracts.errors("control", doc) == [], doc["type"]
+    assert contracts.errors("control", arm_doc(env="paper")) == []  # D-032
     bad = [
-        arm_doc(env="paper"),
+        arm_doc(env="sandbox"),
+        arm_doc(env="Paper"),
         {**good[1], "reason_code": "SOMETHING"},
         {**good[2], "state": 4},
         {**good[2], "scope": "engine", "engine": None},
@@ -250,7 +253,8 @@ def test_control_examples() -> None:
 def test_snapshot_and_health_examples() -> None:
     iid = _intent()["intent_id"]
     snap: dict[str, Any] = {
-        "schema": "quantdesk/snapshot@1",
+        "schema": "quantdesk/snapshot@2",
+        "env": "live",
         "as_of": "2026-12-01T15:00:00+00:00",
         "account_ref": "live-main",
         "armed": True,
@@ -539,6 +543,11 @@ def _snapshot_v010() -> dict[str, Any]:
     }
 
 
+def _snapshot_v2() -> dict[str, Any]:
+    """The same document as a 0.4.0 producer sends it: `quantdesk/snapshot@2` with its env (D-032)."""
+    return {**_snapshot_v010(), "schema": "quantdesk/snapshot@2", "env": "live"}
+
+
 def _delivery(**over: Any) -> dict[str, Any]:
     d: dict[str, Any] = {
         "id": "dlv-20261204-0001",
@@ -553,18 +562,21 @@ def _delivery(**over: Any) -> dict[str, Any]:
 
 
 def test_snapshot_additions_are_optional_so_every_v010_document_still_validates() -> None:
-    """The 0.2.0 fields are additive and optional, so the const stays quantdesk/snapshot@1: a reader on 0.2.0
-    accepts every 0.1.0 document. The reverse does not hold (objects are closed), so readers deploy first."""
-    assert contracts.errors("snapshot", _snapshot_v010()) == []
-    s = contracts.schema("snapshot")
-    assert s["properties"]["schema"]["const"] == "quantdesk/snapshot@1"
-    assert {"gross_usd", "broker_position_count", "deliveries"}.isdisjoint(s["required"])
-    assert {"entries_off_codes", "disarmed_codes"}.isdisjoint(s["$defs"]["engine_state"]["required"])
-    assert {"mark_price", "mark_at"}.isdisjoint(s["$defs"]["position"]["required"])
+    """The 0.2.0 fields are additive and optional, so the const stayed quantdesk/snapshot@1: a reader on 0.2.0
+    accepts every 0.1.0 document. The reverse does not hold (objects are closed), so readers deploy first. The frozen
+    @1 file (snapshot_v1) still does; @2 (0.4.0) keeps the same fields optional and adds only the required env."""
+    assert contracts.errors("snapshot_v1", _snapshot_v010()) == []
+    assert contracts.errors("snapshot", _snapshot_v2()) == []
+    for name, const in (("snapshot_v1", "quantdesk/snapshot@1"), ("snapshot", "quantdesk/snapshot@2")):
+        s = contracts.schema(name)
+        assert s["properties"]["schema"]["const"] == const
+        assert {"gross_usd", "broker_position_count", "deliveries"}.isdisjoint(s["required"])
+        assert {"entries_off_codes", "disarmed_codes"}.isdisjoint(s["$defs"]["engine_state"]["required"])
+        assert {"mark_price", "mark_at"}.isdisjoint(s["$defs"]["position"]["required"])
 
 
 def test_snapshot_with_every_addition() -> None:
-    snap = _snapshot_v010()
+    snap = _snapshot_v2()
     snap.update(
         gross_usd=120.0,
         broker_position_count=1,
@@ -599,7 +611,7 @@ def test_snapshot_with_every_addition() -> None:
     ],
 )
 def test_snapshot_additions_reject(bad: dict[str, Any]) -> None:
-    assert contracts.errors("snapshot", {**_snapshot_v010(), **bad}) != []
+    assert contracts.errors("snapshot", {**_snapshot_v2(), **bad}) != []
 
 
 @pytest.mark.parametrize(
@@ -611,7 +623,7 @@ def test_snapshot_additions_reject(bad: dict[str, Any]) -> None:
     ],
 )
 def test_engine_code_lists_are_reason_codes(over: dict[str, Any]) -> None:
-    snap = _snapshot_v010()
+    snap = _snapshot_v2()
     snap["engines"][0].update(over)
     assert contracts.errors("snapshot", snap) != []
 
@@ -626,7 +638,7 @@ def test_engine_code_lists_are_reason_codes(over: dict[str, Any]) -> None:
     ],
 )
 def test_position_mark_rejects(over: dict[str, Any]) -> None:
-    snap = _snapshot_v010()
+    snap = _snapshot_v2()
     snap["engines"][0]["positions"][0].update(over)
     assert contracts.errors("snapshot", snap) != []
 

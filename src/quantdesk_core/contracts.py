@@ -39,6 +39,7 @@ NAMES = (
     "order_event",
     "readiness",
     "snapshot",
+    "snapshot_v1",
 )
 
 

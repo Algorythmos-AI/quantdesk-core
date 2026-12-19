@@ -1,8 +1,10 @@
 """Environment, hosts and secrets: the one place each is defined.
 
-  * `Environment` has exactly one value, `live`. There is no paper profile, no simulator and no dry-run switch in
-    anything that ships (brief rule 1); paper work happens in trading-lab-research, never here.
+  * `Environment` is `live` or `paper` (D-032), named only in the owner's account policy; the two differ only in
+    trading hosts, key-pair file names and the account-prefix direction. No simulator, no dry-run switch.
   * Every broker host lives in `HOSTS` and nowhere else (audit M1). `base_url_for(env)` is how code finds one.
+  * A broker key pair is read only through `read_broker_keys(env)`: the env's pair must be present, and every other
+    env's pair absent, so a container holds one usable key pair and never two.
   * Secrets are read only from files under `/run/secrets/` (compose file secrets). Environment variables and dotenv
     files are never read for them, whatever their names: `FileSecrets` lists no source but the secret files.
 
@@ -41,13 +43,18 @@ class ConfigError(FailClosedError):
 
 class Environment(enum.StrEnum):
     LIVE = "live"
+    PAPER = "paper"
 
 
 def parse_environment(value: object) -> Environment:
-    """`live`, exactly. Anything else (`paper`, `Live`, blank) raises: there is no other environment."""
-    if value != Environment.LIVE.value:
+    """`live` or `paper`, exactly. Anything else (`Live`, `PAPER`, blank, padded, not a string) raises ENV_UNKNOWN:
+    there is no default environment."""
+    if type(value) is not str:
         raise ConfigError("ENV_UNKNOWN")
-    return Environment.LIVE
+    for env in Environment:
+        if value == env.value:
+            return env
+    raise ConfigError("ENV_UNKNOWN")
 
 
 @enum.unique
@@ -59,8 +66,9 @@ class Host(enum.StrEnum):
     DATA_STREAM_OPRA = "data_stream_opra"
 
 
-# The broker's live endpoints (Alpaca). The only place a broker host appears in this library.
-# Read-only at both levels, so no importer can retarget a live host at runtime (review R17).
+# The broker's endpoints (Alpaca). The only place a broker host appears in this library.
+# Read-only at both levels, so no importer can retarget a host at runtime (review R17). The paper account (D-032) has
+# trading hosts only: market data always comes from the live data hosts, under market-data's own key.
 HOSTS: Final = MappingProxyType(
     {
         Environment.LIVE: MappingProxyType(
@@ -72,6 +80,22 @@ HOSTS: Final = MappingProxyType(
                 Host.DATA_STREAM_OPRA: "wss://stream.data.alpaca.markets/v1beta1/opra",
             }
         ),
+        Environment.PAPER: MappingProxyType(
+            {
+                Host.TRADING: "https://paper-api.alpaca.markets",
+                Host.TRADING_STREAM: "wss://paper-api.alpaca.markets/stream",
+            }
+        ),
+    }
+)
+# A secret file that holds exactly this (optionally followed by one newline) is absent: the host's renderer writes it
+# for an optional secret Secret Manager has no value for, so a stale value is never left in place.
+ABSENT_MARKER: Final = "__qd_absent__"
+# The key pair of each environment, by secret file name. Read only through `read_broker_keys`.
+BROKER_KEY_FILES: Final = MappingProxyType(
+    {
+        Environment.LIVE: ("qd_alpaca_live_key_id", "qd_alpaca_live_secret_key"),
+        Environment.PAPER: ("qd_alpaca_paper_key_id", "qd_alpaca_paper_secret_key"),
     }
 )
 _LABEL: Final = re.compile(r"[a-z][a-z0-9-]{0,62}", re.ASCII)
@@ -141,10 +165,14 @@ def http_client(
 
 
 def base_url_for(env: Environment, host: Host = Host.TRADING) -> str:
-    """The URL for `host` in `env`. Raises ConfigError for anything that is not an Environment."""
+    """The URL for `host` in `env`. Raises ConfigError ENV_UNKNOWN for anything that is not an Environment, and
+    HOST_NOT_IN_ENV for a host the env does not list (the paper account has no data hosts)."""
     if not isinstance(env, Environment):
         raise ConfigError("ENV_UNKNOWN")
-    return HOSTS[env][host]
+    hosts = HOSTS[env]
+    if host not in hosts:
+        raise ConfigError("HOST_NOT_IN_ENV")
+    return hosts[host]
 
 
 class FileSecrets(BaseSettings):
@@ -208,3 +236,52 @@ def read_secret(name: str, secrets_dir: Path = SECRETS_DIR) -> SecretStr:
     if not value:
         raise ConfigError("SECRET_EMPTY", name)
     return SecretStr(value)
+
+
+class _Missing:
+    """A secret file that holds no value: missing, a symlink, empty, or exactly the absent marker."""
+
+
+_MISSING: Final = _Missing()
+
+
+def _broker_file(name: str, secrets_dir: Path) -> str | _Missing | None:
+    """The stripped value of one key file; `_MISSING` when it holds none; None when it cannot be read (so it cannot be
+    proved empty)."""
+    p = secrets_dir / name
+    try:
+        if p.is_symlink() or not p.exists():
+            return _MISSING
+        if not p.is_file():
+            return None
+        raw = p.read_text(encoding="utf-8")
+    except (OSError, ValueError):  # UnicodeDecodeError is a ValueError
+        return None
+    if raw in (ABSENT_MARKER, ABSENT_MARKER + "\n") or not raw.strip():
+        return _MISSING
+    return raw.strip()
+
+
+def read_broker_keys(env: Environment, secrets_dir: Path = SECRETS_DIR) -> tuple[SecretStr, SecretStr]:
+    """The key id and secret key of `env`'s pair (`BROKER_KEY_FILES`). Refuses with ConfigError, naming every reason:
+
+      * BROKER_KEY_ABSENT: a file of the env's pair is missing, a symlink, empty, unreadable, or holds exactly the
+        absent marker;
+      * BROKER_KEY_AMBIGUOUS: a file of any other env's pair holds a value, or cannot be read (missing, empty or the
+        marker is fine).
+
+    One account at a time: a container holds one usable key pair, never two (D-032). No value is ever in the error."""
+    if not isinstance(env, Environment):
+        raise ConfigError("ENV_UNKNOWN")
+    codes: list[str] = []
+    mine = [_broker_file(n, secrets_dir) for n in BROKER_KEY_FILES[env]]
+    if not all(isinstance(v, str) for v in mine):
+        codes.append("BROKER_KEY_ABSENT")
+    others = [_broker_file(n, secrets_dir) for e, pair in BROKER_KEY_FILES.items() if e is not env for n in pair]
+    if any(v is not _MISSING for v in others):
+        codes.append("BROKER_KEY_AMBIGUOUS")
+    if codes:
+        raise ConfigError(codes)
+    key_id, secret = mine
+    assert isinstance(key_id, str) and isinstance(secret, str)
+    return SecretStr(key_id), SecretStr(secret)

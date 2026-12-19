@@ -5,14 +5,18 @@ Trading is off unless the owner arms it for one session (plan section 4). The ga
 every order; it raises `ArmingError` (codes only, never the account number) on any of:
 
   * no arming record, or one whose window has not started or has ended;
-  * an environment that is not the record's (and the record's is always `live`);
-  * an account that is denylisted, not allowlisted, not the one the record's `account_ref` names, or shaped like a
-    broker paper account (production's paper accounts must never be traded from here).
+  * an environment that is not an `Environment`, not the policy's, or not the record's;
+  * an account that is denylisted, not the policy's one account under the record's `account_ref`, or whose number has
+    the wrong prefix for the policy's environment: under `live` a number that starts with the broker's paper prefix
+    (`ACCOUNT_IS_PAPER`), under `paper` (D-032, the owner's own paper account) one that does not
+    (`ACCOUNT_NOT_PAPER`). The lab's paper accounts are kept out by the exact match and the deny list.
 
 The live flag (`parse_live_flag`, PR #715) can only ever say "off": unset, or exactly one of 0/false/no/off. Any other
 value is an error, never "on". Arming, not a flag, is what lets trading start.
 
-Account numbers come from a config file (`AccountPolicy.from_file`), never from code. Tests use made-up numbers.
+Account numbers come from the owner's policy file (`AccountPolicy.from_file`), never from code: `{"env": "live" |
+"paper", "allow": {"<account_ref>": "<number>"}, "deny": ["<number>", ...]}`, exactly one allowed account and at least
+one denied number. The policy's `env` is the only place an environment is chosen. Tests use made-up numbers.
 """
 
 from __future__ import annotations
@@ -29,7 +33,7 @@ from typing import Any, Final
 
 from quantdesk_core import contracts
 from quantdesk_core.clock import ET, parse_ts, require_aware
-from quantdesk_core.config import Environment
+from quantdesk_core.config import ConfigError, Environment, parse_environment
 from quantdesk_core.errors import FailClosedError
 
 OFF_VALUES: Final = frozenset({"0", "false", "no", "off"})
@@ -38,8 +42,9 @@ OFF_VALUES: Final = frozenset({"0", "false", "no", "off"})
 # close, 13:00 on a half day, and no arming on a closed day) is enforced by quantdesk-execution's arming check,
 # which holds the broker calendar.
 ARM_LATEST_ET: Final = dt.time(16, 30)
-PAPER_PREFIX: Final = "PA"  # the broker's paper account numbers start with this; never traded here
+PAPER_PREFIX: Final = "PA"  # the broker's paper account numbers start with this (its direction depends on the env)
 _ACCOUNT_NUMBER: Final = re.compile(r"[A-Z0-9]{6,20}")
+_ACCOUNT_REF: Final = re.compile(r"(?!.*[0-9]{4})[a-z][a-z0-9-]{1,31}", re.ASCII)  # control.schema.json account_ref
 
 
 class LiveFlagError(FailClosedError):
@@ -105,44 +110,75 @@ def mask_account(number: str) -> str:
     return f"acct…{number.strip()[-3:]}" if isinstance(number, str) and len(number.strip()) >= 3 else "acct…?"
 
 
+def _invalid(word: str) -> AccountPolicyError:
+    """ACCOUNT_POLICY_INVALID with a fixed detail word, never a number."""
+    return AccountPolicyError("ACCOUNT_POLICY_INVALID", word)
+
+
 @dataclass(frozen=True)
 class AccountPolicy:
-    """Which broker accounts may be traded. `allow` maps an account_ref to its account number; `deny` lists numbers
-    that are never traded (production's paper accounts, for one). Both come from a file; nothing is hard-coded."""
+    """The one broker account that may be traded, in the owner's environment (D-032): `env` (`live` or `paper`), the
+    `account_ref` and the `account_number` it maps to, and `deny`, numbers never traded (the lab's paper accounts and
+    the market-data key's account, for one). From the owner's file; nothing is hard-coded.
 
-    allow: Mapping[str, str]
+    Refuses (ACCOUNT_POLICY_INVALID, with one fixed word): `env` not an Environment (`env`); a ref that is not core's
+    account_ref (`allow`); a malformed number (`number`); an empty deny list (`deny`); the account also denied
+    (`denied`); a number whose prefix is wrong for the env (`prefix`: under `paper` it must start with the broker's
+    paper prefix, under `live` it must not)."""
+
+    env: Environment
+    account_ref: str
+    account_number: str
     deny: frozenset[str]
 
     def __post_init__(self) -> None:
+        if not isinstance(self.env, Environment):
+            raise _invalid("env")
+        if not isinstance(self.account_ref, str) or not _ACCOUNT_REF.fullmatch(self.account_ref):
+            raise _invalid("allow")
         try:
-            allow = {str(k): _normalise_account(v) for k, v in self.allow.items()}
+            number = _normalise_account(self.account_number)
+        except ArmingError:
+            raise _invalid("number") from None
+        try:
             deny = frozenset(_normalise_account(v) for v in self.deny)
-        except ArmingError as e:
-            raise AccountPolicyError("ACCOUNT_POLICY_INVALID", "an account number is malformed") from e
-        if overlap := set(allow.values()) & deny:
-            raise AccountPolicyError("ACCOUNT_POLICY_INVALID", f"{len(overlap)} account(s) both allowed and denied")
-        if len(set(allow.values())) != len(allow):
-            raise AccountPolicyError("ACCOUNT_POLICY_INVALID", "one account under two refs")
-        object.__setattr__(self, "allow", allow)
+        except (ArmingError, TypeError):
+            raise _invalid("number") from None
+        if not deny:
+            raise _invalid("deny")
+        if number in deny:
+            raise _invalid("denied")
+        if number.startswith(PAPER_PREFIX) is not (self.env is Environment.PAPER):
+            raise _invalid("prefix")
+        object.__setattr__(self, "account_number", number)
         object.__setattr__(self, "deny", deny)
 
     @classmethod
     def from_file(cls, path: Path) -> AccountPolicy:
-        """`{"allow": {"<account_ref>": "<number>", ...}, "deny": ["<number>", ...]}`. Missing or unreadable raises."""
+        """`{"env": "live" | "paper", "allow": {"<account_ref>": "<number>"}, "deny": ["<number>", ...]}`: exactly
+        these three keys, exactly one allowed account, at least one denied number. Missing or unreadable raises."""
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as e:
             raise AccountPolicyError("ACCOUNT_POLICY_UNREADABLE", e.__class__.__name__) from e
-        if (
-            not isinstance(data, dict)
-            or set(data) != {"allow", "deny"}
-            or not isinstance(data["allow"], dict)
-            or not isinstance(data["deny"], list)
-        ):
-            raise AccountPolicyError("ACCOUNT_POLICY_INVALID", "expected exactly allow (object) and deny (list)")
-        return cls(allow=data["allow"], deny=frozenset(data["deny"]))
+        if not isinstance(data, dict) or set(data) != {"env", "allow", "deny"}:
+            raise _invalid("keys")
+        try:
+            env = parse_environment(data["env"])
+        except ConfigError:
+            raise _invalid("env") from None
+        allow, deny = data["allow"], data["deny"]
+        if not isinstance(allow, dict) or len(allow) != 1:
+            raise _invalid("allow")
+        if not isinstance(deny, list):
+            raise _invalid("deny")
+        ((ref, number),) = allow.items()
+        return cls(env=env, account_ref=ref, account_number=number, deny=frozenset(deny))
 
     def violations(self, account_ref: str, account_number: object) -> list[str]:
+        """Every reason `account_number` (what the broker returned for the key in use) is not this policy's account
+        under `account_ref`; empty when it is. In order: ACCOUNT_UNREADABLE (alone), ACCOUNT_DENYLISTED,
+        ACCOUNT_IS_PAPER (live) or ACCOUNT_NOT_PAPER (paper), ACCOUNT_REF_NOT_ALLOWED or ACCOUNT_MISMATCH."""
         try:
             n = _normalise_account(account_number)
         except ArmingError:
@@ -150,12 +186,14 @@ class AccountPolicy:
         out = []
         if n in self.deny:
             out.append("ACCOUNT_DENYLISTED")
-        if n.startswith(PAPER_PREFIX):
+        paper_shaped = n.startswith(PAPER_PREFIX)
+        if self.env is Environment.LIVE and paper_shaped:
             out.append("ACCOUNT_IS_PAPER")
-        expected = self.allow.get(account_ref)
-        if expected is None:
+        if self.env is Environment.PAPER and not paper_shaped:
+            out.append("ACCOUNT_NOT_PAPER")
+        if account_ref != self.account_ref:
             out.append("ACCOUNT_REF_NOT_ALLOWED")
-        elif expected != n:
+        elif n != self.account_number:
             out.append("ACCOUNT_MISMATCH")
         return out
 
@@ -245,7 +283,7 @@ def arming_violations(
         out.append("ARM_NOT_STARTED")
     if n >= record.expires_at:
         out.append("ARM_EXPIRED")
-    if not isinstance(env, Environment) or env is not Environment.LIVE or record.env is not env:
+    if not isinstance(env, Environment) or env is not policy.env or record.env is not env:
         out.append("ENV_MISMATCH")
     out += policy.violations(record.account_ref, account_number)
     return out
