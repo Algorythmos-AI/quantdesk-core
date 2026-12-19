@@ -756,3 +756,49 @@ def test_new_contracts_ship_in_the_bundle_and_the_lock() -> None:
     for name in ("calendar", "readiness"):
         assert f"{name}.schema.json" in lock["files"]
         assert name in contracts.NAMES
+
+
+# ---- order_event.reason_codes (0.4.0): every code of a refusal, for the QD-EXP-0004 scorer --------------------------
+
+
+def test_order_event_reason_codes_is_optional_and_lists_every_code() -> None:
+    """Additive and optional on a closed object, so the const stays quantdesk/order_event@1 (contracts README): every
+    0.3.1 event still validates. A reader deploys before the producer sends the field."""
+    assert contracts.schema("order_event")["properties"]["schema"]["const"] == "quantdesk/order_event@1"
+    assert "reason_codes" not in contracts.schema("order_event")["required"]
+    rejected = _event(event="rejected", qty_filled=None, avg_price=None, reason_code="ENV_MISMATCH")
+    assert contracts.errors("order_event", rejected) == []  # without the field
+    both = {**rejected, "reason_codes": ["ENV_MISMATCH", "ACCOUNT_NOT_PAPER", "ACCOUNT_MISMATCH"]}
+    assert contracts.errors("order_event", both) == []
+    assert contracts.errors("order_event", {**rejected, "reason_codes": ["ENV_MISMATCH"]}) == []
+
+
+@pytest.mark.parametrize(
+    ("codes", "want"),
+    [
+        ([], ["$.reason_codes: minItems"]),
+        (["ENV_MISMATCH", "ENV_MISMATCH"], ["$.reason_codes: uniqueItems"]),
+        (["ENV_MISMATCH", "bad code"], ["$.reason_codes[1]: pattern"]),
+        (["ENV_MISMATCH", 7], ["$.reason_codes[1]: type"]),
+        (["ENV_MISMATCH"] + [f"CODE_{i}" for i in range(16)], ["$.reason_codes: maxItems"]),
+        ("ENV_MISMATCH", ["$.reason_codes: type"]),
+        (None, ["$.reason_codes: type"]),
+    ],
+)
+def test_order_event_reason_codes_shape(codes: object, want: list[str]) -> None:
+    doc = _event(event="rejected", qty_filled=None, avg_price=None, reason_code="ENV_MISMATCH", reason_codes=codes)
+    assert contracts.errors("order_event", doc) == want
+
+
+def test_order_event_reason_code_is_the_first_of_reason_codes() -> None:
+    """reason_code == reason_codes[0] when both are there. JSON Schema cannot compare two fields, so the schema
+    requires a non-null reason_code beside reason_codes and core's validator adds the equality (`$.reason_codes:
+    first`); a TypeScript reader that only runs ajv checks the shape."""
+    base = _event(event="rejected", qty_filled=None, avg_price=None)
+    assert contracts.errors("order_event", {**base, "reason_code": "B_CODE", "reason_codes": ["A_CODE", "B_CODE"]}) == [
+        "$.reason_codes: first"
+    ]
+    assert contracts.errors("order_event", {**_event(), "reason_codes": ["A_CODE"]}) == ["$.reason_code: type"]
+    with pytest.raises(ContractError) as e:
+        contracts.validate("order_event", {**base, "reason_code": "B_CODE", "reason_codes": ["A_CODE", "B_CODE"]})
+    assert "B_CODE" not in str(e.value) and "first" in str(e.value)

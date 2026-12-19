@@ -134,9 +134,21 @@ def validator(name: str) -> Any:
     return _Validator(s)
 
 
+def _cross_field(name: str, doc: object) -> list[str]:
+    """Rules JSON Schema cannot state, run beside it. order_event (0.4.0): `reason_code` is `reason_codes[0]` when
+    both are there. A reader that only runs the schema (ajv) checks the shape, not this."""
+    if name != "order_event" or not isinstance(doc, dict):
+        return []
+    codes, code = doc.get("reason_codes"), doc.get("reason_code")
+    if isinstance(codes, list) and codes and isinstance(code, str) and code != codes[0]:
+        return ["$.reason_codes: first"]
+    return []
+
+
 def errors(name: str, doc: object) -> list[str]:
     """Every way `doc` breaks contract `name`, as JSON paths with the failing keyword (never the values)."""
-    return sorted(f"{e.json_path}: {e.validator}" for e in validator(name).iter_errors(doc))
+    found = [f"{e.json_path}: {e.validator}" for e in validator(name).iter_errors(doc)]
+    return sorted(found + _cross_field(name, doc))
 
 
 def validate(name: str, doc: object) -> None:
