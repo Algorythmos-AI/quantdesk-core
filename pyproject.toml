@@ -64,8 +64,8 @@ tests_dir = ["tests/"]
 # the contracts and the scripts must be copied too or test collection fails on the first import (audit 2026-12-06).
 # tests/unit/test_mutation_gate.py reads the workflow file, so it is copied too (the execution repo copies docs/ for
 # the same reason): a test that cannot find its file under mutants/ fails stats collection and leaves every mutant
-# "not checked".
-also_copy = ["src/quantdesk_core/", "contracts/", "scripts/", ".github/workflows/"]
+# "not checked". tests/unit/test_d032.py reads AGENTS.md (rule 1's D-032 wording), so it is copied too.
+also_copy = ["src/quantdesk_core/", "contracts/", "scripts/", ".github/workflows/", "AGENTS.md"]
 
 [tool.ruff]
 line-length = 120

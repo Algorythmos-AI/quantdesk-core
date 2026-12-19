@@ -134,10 +134,11 @@ def test_d032_read_broker_keys_marker_counts_as_absent(tmp_path: Path) -> None:
     with pytest.raises(ConfigError) as e:
         read_broker_keys(Environment.PAPER, tmp_path)
     assert e.value.codes == ("BROKER_KEY_ABSENT",)
-    (tmp_path / "qd_alpaca_paper_key_id").write_text(ABSENT_MARKER + "\n\n")  # not exactly the marker: a value
+    (tmp_path / "qd_alpaca_paper_key_id").write_text(" " + ABSENT_MARKER + "\n\n")  # stray blanks: still absent
     (tmp_path / "qd_alpaca_paper_secret_key").write_text("s")
-    k, _ = read_broker_keys(Environment.PAPER, tmp_path)
-    assert k.get_secret_value() == ABSENT_MARKER
+    with pytest.raises(ConfigError) as e:
+        read_broker_keys(Environment.PAPER, tmp_path)
+    assert e.value.codes == ("BROKER_KEY_ABSENT",)
 
 
 @pytest.mark.parametrize("which", [0, 1])
@@ -186,6 +187,23 @@ def test_d032_read_broker_keys_unreadable_or_odd_files_fail_closed(tmp_path: Pat
     with pytest.raises(ConfigError) as e:
         read_broker_keys("live", tmp_path)  # type: ignore[arg-type]
     assert e.value.codes == ("ENV_UNKNOWN",)
+
+
+@pytest.mark.parametrize("which", [0, 1])
+def test_d032_read_broker_keys_other_pair_symlink_is_ambiguous(tmp_path: Path, which: int) -> None:
+    """A symlink cannot be proved empty: in the other env's pair it may point at a usable key, so it is refused."""
+    _pair(tmp_path, Environment.PAPER, "k", "s")
+    target = tmp_path / "elsewhere"
+    target.write_text("a-live-value")
+    (tmp_path / BROKER_KEY_FILES[Environment.LIVE][which]).symlink_to(target)
+    with pytest.raises(ConfigError) as e:
+        read_broker_keys(Environment.PAPER, tmp_path)
+    assert e.value.codes == ("BROKER_KEY_AMBIGUOUS",)
+    (tmp_path / BROKER_KEY_FILES[Environment.LIVE][which]).unlink()
+    (tmp_path / BROKER_KEY_FILES[Environment.LIVE][which]).symlink_to(tmp_path / "nowhere")  # dangling: still refused
+    with pytest.raises(ConfigError) as e:
+        read_broker_keys(Environment.PAPER, tmp_path)
+    assert e.value.codes == ("BROKER_KEY_AMBIGUOUS",)
 
 
 def test_m1_paper_host_only_in_config() -> None:

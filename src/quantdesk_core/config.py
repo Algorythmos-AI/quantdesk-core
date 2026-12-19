@@ -239,36 +239,37 @@ def read_secret(name: str, secrets_dir: Path = SECRETS_DIR) -> SecretStr:
 
 
 class _Missing:
-    """A secret file that holds no value: missing, a symlink, empty, or exactly the absent marker."""
+    """A secret file that provably holds no value: not there, empty or blank, or the absent marker."""
 
 
 _MISSING: Final = _Missing()
 
 
 def _broker_file(name: str, secrets_dir: Path) -> str | _Missing | None:
-    """The stripped value of one key file; `_MISSING` when it holds none; None when it cannot be read (so it cannot be
-    proved empty)."""
+    """The stripped value of one key file; `_MISSING` when it provably holds none; None when it cannot be proved
+    either way (a symlink, a folder, unreadable, not UTF-8). The marker is compared after stripping, so a marker with
+    stray blank lines is absent too, never a key."""
     p = secrets_dir / name
     try:
-        if p.is_symlink() or not p.exists():
+        if p.is_symlink():
+            return None
+        if not p.exists():
             return _MISSING
         if not p.is_file():
             return None
-        raw = p.read_text(encoding="utf-8")
+        value = p.read_text(encoding="utf-8").strip()
     except (OSError, ValueError):  # UnicodeDecodeError is a ValueError
         return None
-    if raw in (ABSENT_MARKER, ABSENT_MARKER + "\n") or not raw.strip():
-        return _MISSING
-    return raw.strip()
+    return _MISSING if value in ("", ABSENT_MARKER) else value
 
 
 def read_broker_keys(env: Environment, secrets_dir: Path = SECRETS_DIR) -> tuple[SecretStr, SecretStr]:
     """The key id and secret key of `env`'s pair (`BROKER_KEY_FILES`). Refuses with ConfigError, naming every reason:
 
-      * BROKER_KEY_ABSENT: a file of the env's pair is missing, a symlink, empty, unreadable, or holds exactly the
-        absent marker;
-      * BROKER_KEY_AMBIGUOUS: a file of any other env's pair holds a value, or cannot be read (missing, empty or the
-        marker is fine).
+      * BROKER_KEY_ABSENT: a file of the env's pair is missing, empty, the absent marker, a symlink, a folder or
+        unreadable;
+      * BROKER_KEY_AMBIGUOUS: a file of any other env's pair is anything but missing, empty or the marker (a value,
+        a symlink, a folder, or a file that cannot be read all count).
 
     One account at a time: a container holds one usable key pair, never two (D-032). No value is ever in the error."""
     if not isinstance(env, Environment):
