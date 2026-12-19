@@ -88,8 +88,10 @@ HOSTS: Final = MappingProxyType(
         ),
     }
 )
-# A secret file that holds exactly this (optionally followed by one newline) is absent: the host's renderer writes it
-# for an optional secret Secret Manager has no value for, so a stale value is never left in place.
+# A secret file is absent when its whole content is exactly this, optionally followed by one "\n", and nothing else
+# (no other whitespace). The host's renderer writes it for an optional secret that has no value, so a stale value is
+# never left in place. The one definition, used by `read_broker_keys` and by pushover's reader alike: a file that only
+# strips to the marker is neither absent nor a value.
 ABSENT_MARKER: Final = "__qd_absent__"
 # The key pair of each environment, by secret file name. Read only through `read_broker_keys`.
 BROKER_KEY_FILES: Final = MappingProxyType(
@@ -238,6 +240,11 @@ def read_secret(name: str, secrets_dir: Path = SECRETS_DIR) -> SecretStr:
     return SecretStr(value)
 
 
+def is_absent_marker(text: str) -> bool:
+    """True when `text` is the whole content of an absent secret file: the marker, optionally followed by one newline."""
+    return text in (ABSENT_MARKER, ABSENT_MARKER + "\n")
+
+
 class _Missing:
     """A secret file that provably holds no value: not there, empty or blank, or the absent marker."""
 
@@ -247,8 +254,8 @@ _MISSING: Final = _Missing()
 
 def _broker_file(name: str, secrets_dir: Path) -> str | _Missing | None:
     """The stripped value of one key file; `_MISSING` when it provably holds none; None when it cannot be proved
-    either way (a symlink, a folder, unreadable, not UTF-8). The marker is compared after stripping, so a marker with
-    stray blank lines is absent too, never a key."""
+    either way (a symlink, a folder, unreadable, not UTF-8). Absent is `is_absent_marker` exactly; a marker with
+    stray whitespace is neither: it cannot be proved either way (None)."""
     p = secrets_dir / name
     try:
         if p.is_symlink():
@@ -257,10 +264,13 @@ def _broker_file(name: str, secrets_dir: Path) -> str | _Missing | None:
             return _MISSING
         if not p.is_file():
             return None
-        value = p.read_text(encoding="utf-8").strip()
+        raw = p.read_bytes().decode("utf-8")  # bytes: no newline translation, as pushover reads
     except (OSError, ValueError):  # UnicodeDecodeError is a ValueError
         return None
-    return _MISSING if value in ("", ABSENT_MARKER) else value
+    value = raw.strip()
+    if is_absent_marker(raw) or not value:
+        return _MISSING
+    return None if value == ABSENT_MARKER else value
 
 
 def read_broker_keys(env: Environment, secrets_dir: Path = SECRETS_DIR) -> tuple[SecretStr, SecretStr]:

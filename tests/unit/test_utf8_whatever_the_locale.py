@@ -1,10 +1,16 @@
-"""Files are read as UTF-8 whatever the host's locale (mutation survivors `clock.x_load_macro_csv__mutmut_2/4` and
-`safety.xǁAccountPolicyǁfrom_file__mutmut_3`: `encoding="utf-8"` → `None` or dropped). The runner and the image are
-UTF-8, so in-process the two cannot be told apart: the check runs a child interpreter that switches its locale to
-ASCII. The child inherits the parent's environment (so mutmut's `MUTANT_UNDER_TEST` reaches it) and the parent's
-`sys.path` (so it imports the same tree, the mutants tree included). The test also calls both loaders in-process:
-mutmut runs a test against a function's mutants only when its stats pass saw the test reach that function, and a
-call made in a child process is invisible to it."""
+"""The macro CSV and the account policy are decoded as UTF-8 whatever the host's locale (the `encoding="utf-8"`
+mutants of `clock.load_macro_csv` and `safety.AccountPolicy.from_file`: `None` or dropped means the locale's encoding).
+
+What this shows differs between the two files. The macro CSV may hold non-ASCII text, so the test reads one and checks
+its rows. A valid account policy is ASCII only (refs and numbers are ASCII patterns), so for it the test can only tell
+the decodings apart by the refusal: a non-ASCII ref decoded as UTF-8 is refused as `allow`, while an ASCII decode would
+fail first and say `ACCOUNT_POLICY_UNREADABLE`.
+
+The runner and the image are UTF-8, so in-process the two cannot be told apart: the check runs a child interpreter that
+switches its locale to ASCII. The child inherits the parent's environment (so mutmut's `MUTANT_UNDER_TEST` reaches it)
+and the parent's `sys.path` (so it imports the same tree, the mutants tree included). The test also calls both loaders
+in-process: mutmut runs a test against a function's mutants only when its stats pass saw the test reach that function,
+and a call made in a child process is invisible to it."""
 
 from __future__ import annotations
 

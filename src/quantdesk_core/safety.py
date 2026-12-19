@@ -97,7 +97,9 @@ def live_flag_from(environ: Mapping[str, str], name: str) -> LiveFlag:
 
 
 def _normalise_account(number: object) -> str:
-    if not isinstance(number, str):
+    """The number stripped and upper-cased, or ACCOUNT_UNREADABLE. ASCII is checked first: `str.upper` maps some
+    non-ASCII letters to ASCII (`ß` to `SS`, dotless i (U+0131) to `I`), so a look-alike would otherwise pass."""
+    if not isinstance(number, str) or not number.isascii():
         raise ArmingError("ACCOUNT_UNREADABLE")
     n = number.strip().upper()
     if not _ACCOUNT_NUMBER.fullmatch(n):
@@ -108,6 +110,20 @@ def _normalise_account(number: object) -> str:
 def mask_account(number: str) -> str:
     """For a log line only (never a page): the last three characters."""
     return f"acct…{number.strip()[-3:]}" if isinstance(number, str) and len(number.strip()) >= 3 else "acct…?"
+
+
+class _DuplicateKeyError(Exception):
+    """Raised by the policy file's JSON hook on a repeated key; not a ValueError, so it is not "unreadable"."""
+
+
+def _no_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """json's object hook: a key seen twice in one object is refused (json.loads would keep the last one silently)."""
+    out: dict[str, Any] = {}
+    for k, v in pairs:
+        if k in out:
+            raise _DuplicateKeyError
+        out[k] = v
+    return out
 
 
 def _invalid(word: str) -> AccountPolicyError:
@@ -156,9 +172,12 @@ class AccountPolicy:
     @classmethod
     def from_file(cls, path: Path) -> AccountPolicy:
         """`{"env": "live" | "paper", "allow": {"<account_ref>": "<number>"}, "deny": ["<number>", ...]}`: exactly
-        these three keys, exactly one allowed account, at least one denied number. Missing or unreadable raises."""
+        these three keys, exactly one allowed account, at least one denied number. Missing or unreadable raises
+        ACCOUNT_POLICY_UNREADABLE; a key repeated in any object, or any other malformed field, ACCOUNT_POLICY_INVALID."""
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
+            data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_no_duplicates)
+        except _DuplicateKeyError:
+            raise _invalid("keys") from None
         except (OSError, ValueError) as e:
             raise AccountPolicyError("ACCOUNT_POLICY_UNREADABLE", e.__class__.__name__) from e
         if not isinstance(data, dict) or set(data) != {"env", "allow", "deny"}:
@@ -172,6 +191,8 @@ class AccountPolicy:
             raise _invalid("allow")
         if not isinstance(deny, list):
             raise _invalid("deny")
+        if not all(isinstance(v, str) for v in deny):
+            raise _invalid("number")
         ((ref, number),) = allow.items()
         return cls(env=env, account_ref=ref, account_number=number, deny=frozenset(deny))
 

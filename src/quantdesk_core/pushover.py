@@ -39,7 +39,7 @@ from urllib.parse import parse_qsl, urlencode
 import httpx
 from pydantic import SecretStr
 
-from quantdesk_core.config import ABSENT_MARKER, SECRETS_DIR  # the marker moved to config in 0.4.0 (D-032)
+from quantdesk_core.config import SECRETS_DIR, is_absent_marker  # one definition of absent (0.4.0)
 
 DEFAULT_BASE: Final = "https://api.pushover.net"
 HOST: Final = "api.pushover.net"
@@ -118,7 +118,7 @@ def _read(path: Path) -> tuple[str, str | None]:
         text = raw.decode("ascii")
     except UnicodeDecodeError:
         return "malformed", None
-    if text in (ABSENT_MARKER, ABSENT_MARKER + "\n"):
+    if is_absent_marker(text):
         return "absent", None
     value = text.strip()
     if not value:

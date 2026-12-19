@@ -21,6 +21,7 @@ from quantdesk_core.config import (
     Environment,
     Host,
     base_url_for,
+    is_absent_marker,
     parse_environment,
     read_broker_keys,
 )
@@ -93,7 +94,7 @@ def test_d032_broker_key_files_name_each_envs_pair() -> None:
     assert ABSENT_MARKER == "__qd_absent__"
     from quantdesk_core import pushover
 
-    assert vars(pushover)["ABSENT_MARKER"] is ABSENT_MARKER  # moved to config; pushover imports it
+    assert vars(pushover)["is_absent_marker"] is is_absent_marker  # pushover's reader uses config's one definition
 
 
 def _pair(d: Path, env: Environment, key_id: str | None, secret: str | None) -> None:
@@ -440,3 +441,79 @@ def test_d032_no_paper_profile_wording_and_env_sentence() -> None:
     assert "## Owner-only (D-030, D-032)" in agents
     for p in SRC.rglob("*.py"):
         assert not re.search(r"paper profile", p.read_text(), re.I), p.name
+
+
+# ---- review of #16 (core 0.4.0): fixed before the tag ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"env": "live", "env": "paper", "allow": {"live-main": "ZZ000111"}, "deny": ["ZZ000999"]}',
+        '{"env": "live", "allow": {"live-main": "ZZ000111", "live-main": "ZZ000222"}, "deny": ["ZZ000999"]}',
+        '{"env": "live", "allow": {"live-main": "ZZ000111"}, "deny": ["ZZ000999"], "deny": ["ZZ000888"]}',
+    ],
+)
+def test_d032_policy_duplicate_keys_refused(tmp_path: Path, text: str) -> None:
+    """json.loads keeps the last of two equal keys, so a second `allow` entry under the same ref (or a second `env`)
+    would silently replace the first: a duplicate anywhere is refused."""
+    e = _refused(tmp_path, text)
+    assert (e.codes, e.detail) == (("ACCOUNT_POLICY_INVALID",), "keys")
+
+
+@pytest.mark.parametrize("deny", [[["x"]], [{}], [["ZZ000999"]], [{"a": "ZZ000999"}], [1234567], [None], [True]])
+def test_d032_policy_malformed_deny_entry_is_invalid(tmp_path: Path, deny: object) -> None:
+    e = _refused(tmp_path, {"env": "live", "allow": {"live-main": FAKE_LIVE_ACCOUNT}, "deny": deny})
+    assert (e.codes, e.detail) == (("ACCOUNT_POLICY_INVALID",), "number")
+
+
+@pytest.mark.parametrize("number", [[FAKE_LIVE_ACCOUNT], {"n": FAKE_LIVE_ACCOUNT}, 12345678, None, True])
+def test_d032_policy_malformed_allow_number_is_invalid(tmp_path: Path, number: object) -> None:
+    e = _refused(tmp_path, {"env": "live", "allow": {"live-main": number}, "deny": [DENIED_ACCOUNT]})
+    assert (e.codes, e.detail) == (("ACCOUNT_POLICY_INVALID",), "number")
+
+
+@pytest.mark.parametrize("number", ["1234567ß", "PA12345ı", "ZZ00011ı", "ＺＺ000111"])
+def test_d032_non_ascii_account_number_is_unreadable(number: str) -> None:
+    """`str.upper` maps some non-ASCII letters to ASCII (`ß` to `SS`, dotless i (U+0131) to `I`): the number must be ASCII
+    before it is upper-cased, or a look-alike would pass as an account number."""
+    assert LIVE.violations("live-main", number) == ["ACCOUNT_UNREADABLE"]
+    assert PAPER.violations("paper-main", number) == ["ACCOUNT_UNREADABLE"]
+    with pytest.raises(AccountPolicyError) as e:
+        AccountPolicy(
+            env=Environment.LIVE, account_ref="live-main", account_number=number, deny=frozenset({DENIED_ACCOUNT})
+        )
+    assert e.value.detail == "number"
+
+
+@pytest.mark.parametrize(
+    ("raw", "absent"),
+    [
+        (ABSENT_MARKER, True),
+        (ABSENT_MARKER + "\n", True),
+        (ABSENT_MARKER + "\n\n", False),
+        (" " + ABSENT_MARKER, False),
+        (ABSENT_MARKER + " \n", False),
+        (ABSENT_MARKER + "\r\n", False),
+    ],
+)
+def test_d032_absent_is_the_marker_and_at_most_one_newline(tmp_path: Path, raw: str, absent: bool) -> None:
+    """One definition of absent, the same as pushover's: exactly the marker, optionally followed by one newline. A
+    file that only strips to the marker is neither absent nor a key: the env's own pair refuses it as absent (no key),
+    another env's pair as ambiguous (not provably empty)."""
+    from quantdesk_core import pushover
+
+    _pair(tmp_path, Environment.PAPER, "k", "s")
+    (tmp_path / "qd_alpaca_live_key_id").write_text(raw)
+    if absent:
+        assert read_broker_keys(Environment.PAPER, tmp_path)[0].get_secret_value() == "k"
+    else:
+        with pytest.raises(ConfigError) as e:
+            read_broker_keys(Environment.PAPER, tmp_path)
+        assert e.value.codes == ("BROKER_KEY_AMBIGUOUS",)
+    _pair(tmp_path, Environment.LIVE, None, "s")
+    with pytest.raises(ConfigError) as e:
+        read_broker_keys(Environment.LIVE, tmp_path)
+    assert "BROKER_KEY_ABSENT" in e.value.codes
+    (tmp_path / pushover.TOKEN_FILE).write_text(raw)
+    assert (pushover._read(tmp_path / pushover.TOKEN_FILE)[0] == "absent") is absent
