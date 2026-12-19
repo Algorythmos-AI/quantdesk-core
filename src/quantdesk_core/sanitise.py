@@ -5,7 +5,8 @@ screen, and give it to anyone who holds the bot token or the application token a
 guard here (counts, closed-set words, reason codes, dates, times, R and %). `scrub` is the last line of defence and
 removes anything that looks like:
 
-  * a URL, an e-mail address, a host path, or a host name without a scheme (`hc-ping.com/key`). The one exception
+  * an IPv4 literal (`10.0.0.1`), a URL, an e-mail address, a host path, or a host name without a scheme
+    (`hc-ping.com/key`, `qd_api.internal`: labels may hold `_`). The one exception
     is a data-family name in `DATA_FAMILIES` (`calendar.macro`), kept when it stands alone: exactly that text, lower
     case, with no path, port or further label on either side. It is a fixed word from a closed set, so it carries
     nothing but itself (before 0.4.0 it was scrubbed to `(host)` and a pipeline-check page said "(host): 1 failed");
@@ -43,7 +44,7 @@ from typing import Final
 TITLE_MAX: Final = 120
 MESSAGE_MAX: Final = 1000
 PAGE_CHARS: Final = re.compile(r"[A-Za-z0-9 .,:;()'+%/_>?*-]*")
-ALLOWED_CAPS: Final = frozenset({"ET", "UTC", "NY", "OK", "QD", "API", "SLO", "HTTP", "SIP", "OPRA", "OTO"})
+ALLOWED_CAPS: Final = frozenset({"ET", "UTC", "NY", "OK", "QD", "API", "SLO", "HTTP", "SIP", "OPRA", "OTO", "PAPER"})
 
 _URL: Final = re.compile(r"\b[a-z][a-z0-9+.-]*://\S+", re.I)
 _BOT_TOKEN: Final = re.compile(r"(?<![0-9])\d{3,}:[A-Za-z0-9_-]{20,}", re.ASCII)  # also "bot<token>", "x_<token>"
@@ -57,7 +58,10 @@ _SEP_DIGITS: Final = re.compile(r"(?<![\w.])\d[\d ,.\-/]*\d(?![\w])", re.ASCII)
 _ISO_DATE: Final = re.compile(r"\d{4}-\d{2}-\d{2}", re.ASCII)
 _STRIKE: Final = re.compile(r"(?<![\w.])\d[\d,]*(?:\.\d+)?\s?(?:[CcPp]|calls?|puts?)\b", re.ASCII)
 _BIG_R: Final = re.compile(r"(?<![\w.])[-+]?\d{3,}(?:\.\d+)?(?=R\b)", re.ASCII)
-_HOST: Final = re.compile(r"\b(?:[a-z0-9-]+\.)+[a-z]{2,}\b(?:/\S*)?", re.I | re.ASCII)
+_HOST: Final = re.compile(
+    r"\b(?:[a-z0-9_-]+\.)+[a-z]{2,}\b(?:/\S*)?", re.I | re.ASCII
+)  # `_` in a label: qd_api.internal
+_IPV4: Final = re.compile(r"(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?!\w|\.\d)", re.ASCII)
 _LOWER_TICKER: Final = re.compile(r"(?<=[$#/(\[])[a-z]{1,5}\b|\b[a-z]{1,5}(?=[/)\]]|:\S)", re.ASCII)
 _MARKERS: Final = frozenset({"n", "id", "sym", "usd", "url", "addr", "path", "host"})
 # The data families a pipeline check names in a page (options-clone `pipeline_check.FAMILIES`). Closed: a new family is
@@ -246,21 +250,35 @@ def _sep_digits(m: re.Match[str]) -> str:
 
 def _host(m: re.Match[str]) -> str:
     """`(host)`, unless the match is exactly a data family standing alone: nothing glued before it, and after it only
-    the end, a space, or a punctuation mark that is not part of a host (a colon only when a space or the end follows)."""
+    the end, a space, or a punctuation mark that is not part of a host (a colon or a full stop only when a space or the
+    end follows)."""
     t, a, b = m.string, m.start(), m.end()
     before = t[a - 1 : a]
     after = t[b : b + 1]
     if (
         m.group(0) in DATA_FAMILIES
         and before not in _GLUE
-        and (after not in _GLUE or (after == ":" and t[b + 1 : b + 2] in ("", " ")))
+        and (after not in _GLUE or (after in ":." and t[b + 1 : b + 2] in ("", " ")))
     ):
         return m.group(0)
     return "(host)"
 
 
+_FAMILY_CHARS: Final = frozenset("abcdefghijklmnopqrstuvwxyz_.")
+
+
+def _in_family(m: re.Match[str]) -> bool:
+    """True when the match is a part of a data-family name standing in the text (`macro` in `(calendar.macro)`)."""
+    t, a, b = m.string, m.start(), m.end()
+    while a > 0 and t[a - 1] in _FAMILY_CHARS:
+        a -= 1
+    while b < len(t) and t[b] in _FAMILY_CHARS:
+        b += 1
+    return t[a:b].rstrip(".") in DATA_FAMILIES
+
+
 def _lower_ticker(m: re.Match[str]) -> str:
-    return m.group(0) if m.group(0) in _MARKERS else "(sym)"
+    return m.group(0) if m.group(0) in _MARKERS or _in_family(m) else "(sym)"
 
 
 def _ticker_word(w: str) -> str:
@@ -293,6 +311,7 @@ def _pass(t: str) -> str:
     t = _BOT_TOKEN.sub("(id)", t)
     t = _EMAIL.sub("(addr)", t)
     t = _PATH.sub("(path)", t)
+    t = _IPV4.sub("(host)", t)
     t = _HOST.sub(_host, t)
     t = _MONEY.sub("(usd)", t)
     t = _CASHTAG.sub("(sym)", t)

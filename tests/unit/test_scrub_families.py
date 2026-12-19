@@ -69,6 +69,7 @@ def test_the_page_pipeline_check_sends_reads_as_written() -> None:
         ("data.io", "(host)"),
         ("calendar.macro.c0m", "(host).c0m"),
         ("calendar.macro:443", "(host):443"),
+        ("calendar.macro.x", "(host).x"),
         ("@calendar.macro", "(host)"),
     ],
 )
@@ -80,3 +81,55 @@ def test_secrets_are_still_scrubbed_next_to_a_family() -> None:
     out = scrub("calendar.macro: 1 failed; token 123456789:AAbbCCddEEffGGhhIIjjKKll at hc-ping.com/key")
     assert out.startswith("calendar.macro: 1 failed;")
     assert "AAbbCC" not in out and "hc-ping" not in out and "123456789" not in out
+
+
+# ---- review of #16 -----------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "msg",
+    [
+        "PAPER: execution: 1 order refused; account_not_paper",
+        "PAPER: Pipeline check pre-open: calendar.macro: 1 failed",
+        "PAPER: kill state 3 at 09:31 ET",
+    ],
+)
+def test_a_paper_page_prefix_survives(msg: str) -> None:
+    """Paper pages start "PAPER: " (D-032 6.3, owner Q9); live pages carry no prefix. The word is in ALLOWED_CAPS."""
+    assert scrub(msg) == msg
+    assert is_page_safe(msg)
+
+
+def test_symbols_are_still_scrubbed_after_the_paper_prefix() -> None:
+    assert scrub("PAPER: AAPL filled 450 x 10 at 187.25") == "PAPER: (sym) filled (n) x 10 (n)"
+    assert scrub("PAPER: $NVDA stop hit") == "PAPER: (sym) stop hit"
+    assert scrub("PAPERS: x") == "(sym): x"
+    assert scrub("paper: x") == "paper: x"
+
+
+@pytest.mark.parametrize(
+    ("text", "want"),
+    [
+        ("see 10.0.0.1 now", "see (host) now"),
+        ("ip 8.8.8.8.", "ip (host)."),
+        ("at 192.168.1.20:8080.", "at (host):8080."),
+        ("(127.0.0.1)", "((host))"),
+        ("my_host.example.com", "(host)"),
+        ("x qd_api.internal y", "x (host) y"),
+        ("db_1.qd_net.local", "(host)"),
+        ("https://my_host.example.com/x", "(url)"),
+    ],
+)
+def test_ipv4_and_underscore_hosts_are_scrubbed(text: str, want: str) -> None:
+    assert scrub(text) == want
+
+
+@pytest.mark.parametrize("fam", CLONE_FAMILIES)
+def test_a_family_in_brackets_survives(fam: str) -> None:
+    for msg in (f"({fam})", f"failed ({fam}); next", f"{fam}, {fam}.", f"{fam}; {fam}"):
+        assert scrub(msg) == msg, msg
+
+
+def test_versions_and_codes_are_not_hosts() -> None:
+    for msg in ("journal_failure: 2", "core 0.4.0", "v1.2.3", "options.built_from: 1 failed"):
+        assert scrub(msg) == msg

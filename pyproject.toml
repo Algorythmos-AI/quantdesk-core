@@ -58,6 +58,8 @@ paths_to_mutate = [
     "src/quantdesk_core/ids.py",
     "src/quantdesk_core/kill.py",
     "src/quantdesk_core/clock.py",
+    "src/quantdesk_core/config.py",
+    "src/quantdesk_core/sanitise.py",
 ]
 tests_dir = ["tests/"]
 # mutmut copies only paths_to_mutate into mutants/ and puts mutants/src first on sys.path, so the rest of the package,
