@@ -1,5 +1,6 @@
-"""The owner's Telegram chat as the paging channel: one bot, one chat, the Bot API's `sendMessage` (owner decision,
-2026-12-05: Telegram replaces ntfy, no fallback).
+"""The owner's Telegram chat as a paging channel: one bot, one chat, the Bot API's `sendMessage`. Telegram replaced
+ntfy on 2026-12-05; since decision D-031 (2026-12-18) Pushover joins it for priorities 4 and 5 (`pushover.py`), and
+Telegram still takes every priority.
 
     POST https://api.telegram.org/bot<bot token>/sendMessage    {"chat_id": <chat id>, "text": "...", ...}
 

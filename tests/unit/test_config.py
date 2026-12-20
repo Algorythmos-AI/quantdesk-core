@@ -25,10 +25,12 @@ class DemoSecrets(FileSecrets):
     qd_demo_key: SecretStr
 
 
-def test_environment_has_exactly_one_value_live() -> None:
-    assert [e.value for e in Environment] == ["live"]
+def test_environment_is_live_or_paper(  # D-032; was test_environment_has_exactly_one_value_live
+) -> None:
+    assert [e.value for e in Environment] == ["live", "paper"]
     assert parse_environment("live") is Environment.LIVE
-    for bad in ("paper", "Live", "", None, "sandbox"):
+    assert parse_environment("paper") is Environment.PAPER
+    for bad in ("Live", "", None, "sandbox"):
         with pytest.raises(ConfigError):
             parse_environment(bad)
 
@@ -45,7 +47,8 @@ def test_m1_no_broker_host_outside_config_and_no_paper_host_anywhere() -> None:
     host = re.compile(r"alpaca\.markets")
     offenders = [p.name for p in SRC.rglob("*.py") if p.name != "config.py" and host.search(p.read_text())]
     assert offenders == []
-    assert not any("paper-api" in p.read_text() for p in SRC.rglob("*.py"))
+    # D-032: the paper trading host may appear in config.py only, beside the live hosts
+    assert [p.name for p in SRC.rglob("*.py") if "paper-api" in p.read_text()] == ["config.py"]
 
 
 def test_secrets_come_only_from_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
