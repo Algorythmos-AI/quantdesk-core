@@ -27,6 +27,13 @@ lower state raises `KillError(KILL_WOULD_LOWER)` (review R2). Lowering goes thro
 and replaces the file in one rename, so there is never a moment with no kill in force. Clearing a kill needs a reason
 code (`[A-Z0-9_]{2,32}`); `clear` and `lower` return the records for the journal, which the caller writes BEFORE it
 acts on the change.
+
+A clear and a lower name the kill the owner SAW (`KillSeen`, from `look`): its state and the identity of the very file
+that held it. It is compared with what is there once the folder lock is held, so a kill set at any moment since he
+looked, the same level again included, is never removed or lowered unseen: `KILL_NOT_AS_SEEN`, and nothing changes. The
+identity is of the file (inode, time of last write, bytes), not of the record: two kills of one second by one actor hold
+the same record. A file put back by hand or from a copy is another one, which only means looking again. `set` asks for
+none of this.
 Exits are never blocked by a kill (#712): that is the gateway's rule, and nothing here refuses an exit.
 """
 
@@ -36,9 +43,11 @@ import contextlib
 import datetime as dt
 import enum
 import fcntl
+import hashlib
 import json
 import os
 import re
+import stat
 import uuid
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
@@ -74,6 +83,31 @@ class KillReading:
     @property
     def entries_allowed(self) -> bool:
         return self.state is None
+
+
+@dataclass(frozen=True)
+class KillSeen:
+    """What a clear or a lower names: the kill as it was shown, the state and which file held it."""
+
+    state: KillState | None  # None: no kill file was there
+    id: str | None  # None: what is there could not be told apart from another; it matches nothing
+
+
+NO_KILL: Final = KillSeen(None, "none")
+
+
+@dataclass(frozen=True)
+class KillLook:
+    """One kill file (never the merge of root and engine), read once."""
+
+    state: KillState | None
+    id: str | None
+    unreadable: bool
+    record: dict[str, Any] | None  # the kill record, when it can be trusted
+
+    @property
+    def seen(self) -> KillSeen:
+        return KillSeen(self.state, self.id)
 
 
 def _fsync_dir(d: Path) -> None:
@@ -122,14 +156,43 @@ class KillFiles:
             if not path.exists() and not path.is_symlink():
                 return None, False
             doc = json.loads(path.read_text(encoding="utf-8"))
-            if contracts.errors("control", doc) or doc.get("type") != "kill":
-                return KillState.NO_ENTRIES, True
-            want_scope = "root" if path == self.root_path else "engine"
-            if doc["scope"] != want_scope or (want_scope == "engine" and doc["engine"] != self.engine):
-                return KillState.NO_ENTRIES, True  # a record in the wrong file is not trusted either way
-            return KillState(int(doc["state"])), False
+            return (KillState(int(doc["state"])), False) if self._trusted(path, doc) else (KillState.NO_ENTRIES, True)
         except Exception:  # noqa: BLE001 — whatever went wrong, an unreadable kill file is a kill
             return KillState.NO_ENTRIES, True
+
+    def _trusted(self, path: Path, doc: Any) -> bool:
+        """`doc` is a kill record, and one for `path`: a record in the wrong file is not trusted either way."""
+        if contracts.errors("control", doc) or doc.get("type") != "kill":
+            return False
+        want_scope = "root" if path == self.root_path else "engine"
+        return doc["scope"] == want_scope and (want_scope == "root" or doc["engine"] == self.engine)
+
+    def look(self, scope: str) -> KillLook:
+        """What is in `scope`'s one file now, and its identity for a later `clear` or `lower`. It changes nothing."""
+        return self._look(self._target(scope))
+
+    def _look(self, path: Path) -> KillLook:
+        try:
+            at = os.lstat(path)
+        except FileNotFoundError:
+            if self.root.is_dir():
+                return KillLook(NO_KILL.state, NO_KILL.id, False, None)
+            return KillLook(KillState.NO_ENTRIES, None, True, None)  # a missing folder is a kill, and no file's
+        except OSError:
+            return KillLook(KillState.NO_ENTRIES, None, True, None)
+        raw, doc = b"", None
+        with contextlib.suppress(OSError):  # not to be opened: told apart by its inode and time alone
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, "rb") as fh:
+                at = os.fstat(fd)  # of the file that is read, also when another took its name since
+                raw = fh.read() if stat.S_ISREG(at.st_mode) else b""
+        with contextlib.suppress(Exception):  # whatever is wrong with it, it is a kill that cannot be read
+            found = json.loads(raw.decode("utf-8"))
+            doc = found if self._trusted(path, found) else None
+        name = hashlib.sha256(f"{at.st_ino}:{at.st_mtime_ns}:".encode() + raw).hexdigest()[:32]
+        if doc is None:
+            return KillLook(KillState.NO_ENTRIES, name, True, None)
+        return KillLook(KillState(int(doc["state"])), name, False, doc)
 
     def _stray(self) -> bool:
         """True when the folder holds anything outside the allowlist (module docstring). Unlistable counts too."""
@@ -183,6 +246,17 @@ class KillFiles:
                 fcntl.flock(fd, fcntl.LOCK_UN)
         finally:
             os.close(fd)
+
+    @contextlib.contextmanager
+    def _locked_as_seen(self, target: Path, seen: KillSeen) -> Iterator[KillLook]:
+        """The folder lock, with `target` still exactly the kill that was `seen`; otherwise KILL_NOT_AS_SEEN."""
+        if not self.root.is_dir():  # the lock would make the folder, and so end the kill that a missing one is
+            raise KillError("KILL_NOT_AS_SEEN")
+        with self._locked():
+            there = self._look(target)
+            if there.id is None or there.seen != seen:
+                raise KillError("KILL_NOT_AS_SEEN")
+            yield there
 
     def _write(self, target: Path, rec: dict[str, Any]) -> None:
         """Temp file, fsync, rename over `target`, folder fsync."""
@@ -254,26 +328,27 @@ class KillFiles:
         return rec
 
     def lower(
-        self, state: KillState, scope: str, actor: str, reason_code: str, now: dt.datetime
+        self, state: KillState, scope: str, actor: str, reason_code: str, now: dt.datetime, *, seen: KillSeen
     ) -> tuple[dict[str, Any], dict[str, Any]]:
-        """Replace `scope`'s kill with a lower one in a single rename. A reason code is required. Returns the
-        (kill_clear, kill) records for the journal. Raises KillError(KILL_NOT_LOWER) when it would not lower."""
+        """Replace `scope`'s kill, the one that was `seen`, with a lower one in a single rename. A reason code is
+        required. Returns the (kill_clear, kill) records for the journal. Raises KillError: KILL_NOT_AS_SEEN when
+        anything else is there by now, KILL_NOT_LOWER when it would not lower."""
         cleared = self._clear_record(scope, actor, reason_code, now)
         rec = self._kill_record(state, scope, actor, reason_code, now)
         target = self._target(scope)
-        with self._locked():
-            current, _ = self._read_one(target)
-            if current is None or current <= rec["state"]:
+        with self._locked_as_seen(target, seen) as there:
+            if there.state is None or there.state <= rec["state"]:
                 raise KillError("KILL_NOT_LOWER")
             self._write(target, rec)
         return cleared, rec
 
-    def clear(self, scope: str, actor: str, reason_code: str, now: dt.datetime) -> dict[str, Any]:
-        """Remove one kill file, under the folder lock. A reason code is required. Returns the `kill_clear` record;
-        the caller journals it before acting on the clear."""
+    def clear(self, scope: str, actor: str, reason_code: str, now: dt.datetime, *, seen: KillSeen) -> dict[str, Any]:
+        """Remove one kill file, the one that was `seen`, under the folder lock. A reason code is required. Returns the
+        `kill_clear` record; the caller journals it before acting on the clear. Raises KillError(KILL_NOT_AS_SEEN)
+        when anything else is there by now: that stays."""
         rec = self._clear_record(scope, actor, reason_code, now)
         target = self._target(scope)
-        with self._locked():
+        with self._locked_as_seen(target, seen):
             try:
                 target.unlink(missing_ok=True)
                 _fsync_dir(self.root)
