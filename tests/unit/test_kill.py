@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from collections.abc import Iterator
 from pathlib import Path
@@ -10,7 +11,7 @@ import pytest
 
 from quantdesk_core.errors import FailClosedError
 from quantdesk_core.ids import canonical_json
-from quantdesk_core.kill import KillError, KillFiles, KillReading, KillState
+from quantdesk_core.kill import NO_KILL, KillError, KillFiles, KillReading, KillSeen, KillState
 from tests.unit.helpers import NOW
 
 ENGINES = ("gap_hunter", "options_clone")
@@ -82,10 +83,10 @@ def test_clear_needs_a_reason_code(tmp_path: Path) -> None:
     kf.set(KillState.CANCEL_ALL, "root", "owner", "OWNER_KILL", NOW)
     for bad in ("", "x", "not a code", None):
         with pytest.raises(KillError) as e:
-            kf.clear("root", "owner", bad, NOW)  # type: ignore[arg-type]
+            kf.clear("root", "owner", bad, NOW, seen=kf.look("root").seen)  # type: ignore[arg-type]
         assert e.value.codes == ("KILL_CLEAR_NEEDS_REASON",)
     assert kf.read().state is KillState.CANCEL_ALL
-    rec = kf.clear("root", "owner", "INCIDENT_CLOSED", NOW)
+    rec = kf.clear("root", "owner", "INCIDENT_CLOSED", NOW, seen=kf.look("root").seen)
     assert rec["type"] == "kill_clear" and rec["reason_code"] == "INCIDENT_CLOSED"
     assert kf.read().state is None
 
@@ -135,7 +136,7 @@ def test_r2_lower_needs_a_reason_and_replaces_in_one_rename(tmp_path: Path, monk
     kf = _kf(tmp_path)
     kf.set(KillState.FLATTEN, "root", "owner", "OWNER_KILL", NOW)
     with pytest.raises(KillError) as e:
-        kf.lower(KillState.NO_ENTRIES, "root", "owner", "", NOW)
+        kf.lower(KillState.NO_ENTRIES, "root", "owner", "", NOW, seen=kf.look("root").seen)
     assert e.value.codes == ("KILL_CLEAR_NEEDS_REASON",)
     unlinks: list[str] = []
     real_unlink = Path.unlink
@@ -146,12 +147,12 @@ def test_r2_lower_needs_a_reason_and_replaces_in_one_rename(tmp_path: Path, monk
         real_unlink(self, missing_ok=missing_ok)
 
     monkeypatch.setattr(Path, "unlink", spy)
-    cleared, rec = kf.lower(KillState.NO_ENTRIES, "root", "owner", "FLAT_CONFIRMED", NOW)
+    cleared, rec = kf.lower(KillState.NO_ENTRIES, "root", "owner", "FLAT_CONFIRMED", NOW, seen=kf.look("root").seen)
     assert unlinks == []  # never removed, only replaced: no moment without a kill
     assert cleared["type"] == "kill_clear" and rec["state"] == 1
     assert kf.read().state is KillState.NO_ENTRIES
     with pytest.raises(KillError) as e:
-        kf.lower(KillState.CANCEL_ALL, "root", "owner", "FLAT_CONFIRMED", NOW)
+        kf.lower(KillState.CANCEL_ALL, "root", "owner", "FLAT_CONFIRMED", NOW, seen=kf.look("root").seen)
     assert e.value.codes == ("KILL_NOT_LOWER",)
 
 
@@ -256,7 +257,7 @@ def test_n3_lock_is_created_0664_and_opened_read_only(tmp_path: Path) -> None:
     try:
         kf.set(KillState.FLATTEN, "root", "api", "OWNER_KILL", NOW)
         assert kf.read().state is KillState.FLATTEN
-        kf.clear("root", "owner", "RESUME", NOW)
+        kf.clear("root", "owner", "RESUME", NOW, seen=kf.look("root").seen)
         assert kf.read().state is None
     finally:
         (kf.root / ".lock").chmod(0o664)
@@ -288,7 +289,7 @@ def test_r2_set_lower_and_clear_hold_the_folder_lock(tmp_path: Path, monkeypatch
     monkeypatch.setattr(fcntl, "flock", flock)
     monkeypatch.setattr(kill_mod.KillFiles, "_write", write)
     kf.set(KillState.FLATTEN, "root", "owner", "OWNER_KILL", NOW)
-    kf.lower(KillState.NO_ENTRIES, "root", "owner", "FLAT_CONFIRMED", NOW)
+    kf.lower(KillState.NO_ENTRIES, "root", "owner", "FLAT_CONFIRMED", NOW, seen=kf.look("root").seen)
     assert held == [True, True]
     real_unlink = Path.unlink
     unlinked_locked: list[bool] = []
@@ -299,7 +300,7 @@ def test_r2_set_lower_and_clear_hold_the_folder_lock(tmp_path: Path, monkeypatch
         real_unlink(self, missing_ok=missing_ok)
 
     monkeypatch.setattr(Path, "unlink", unlink)
-    kf.clear("root", "owner", "RESUME", NOW)
+    kf.clear("root", "owner", "RESUME", NOW, seen=kf.look("root").seen)
     assert unlinked_locked == [True]
 
 
@@ -397,7 +398,7 @@ def test_read_returns_the_exact_reading_for_each_source(tmp_path: Path) -> None:
     assert kf.read() == KillReading(KillState.CANCEL_ALL, "root+engine", False)
     kf.set(KillState.FLATTEN, "root", "owner", "OWNER_KILL", NOW)
     assert kf.read() == KillReading(KillState.FLATTEN, "root+engine", False)
-    kf.clear("engine", "owner", "INCIDENT_CLOSED", NOW)
+    kf.clear("engine", "owner", "INCIDENT_CLOSED", NOW, seen=kf.look("engine").seen)
     assert kf.read() == KillReading(KillState.FLATTEN, "root", False)
 
 
@@ -614,17 +615,19 @@ def test_kill_record_refusal_is_kill_invalid(tmp_path: Path, actor: str) -> None
 def test_clear_returns_the_exact_record(tmp_path: Path, scope: str, engine: str | None) -> None:
     kf = _kf(tmp_path)
     kf.set(KillState.FLATTEN, scope, "owner", "OWNER_KILL", NOW)
-    rec = kf.clear(scope, "owner", "INCIDENT_CLOSED", NOW)
+    rec = kf.clear(scope, "owner", "INCIDENT_CLOSED", NOW, seen=kf.look(scope).seen)
     assert rec == _clear_rec(scope, engine)
     assert kf.read() == KillReading(None, "none", False)
 
 
 def test_clear_record_keeps_the_given_actor_and_reason(tmp_path: Path) -> None:
     kf = _kf(tmp_path, "options_clone")
-    rec = kf.clear("engine", "ops.bot-1", "Z9", NOW)
+    rec = kf.clear("engine", "ops.bot-1", "Z9", NOW, seen=kf.look("engine").seen)
     assert rec == _clear_rec("engine", "options_clone", actor="ops.bot-1", reason="Z9")
     long_actor, long_reason = "a" * 32, "R" * 32
-    assert kf.clear("root", long_actor, long_reason, NOW) == _clear_rec("root", None, long_actor, long_reason)
+    assert kf.clear("root", long_actor, long_reason, NOW, seen=kf.look("root").seen) == _clear_rec(
+        "root", None, long_actor, long_reason
+    )
 
 
 @pytest.mark.parametrize("actor", [None, 7, "", "o", "Owner", "Owner Name", "1owner", "a" * 33, "own er"])
@@ -632,7 +635,7 @@ def test_clear_needs_a_well_formed_actor(tmp_path: Path, actor: object) -> None:
     kf = _kf(tmp_path)
     kf.set(KillState.CANCEL_ALL, "root", "owner", "OWNER_KILL", NOW)
     with pytest.raises(KillError) as e:
-        kf.clear("root", actor, "INCIDENT_CLOSED", NOW)  # type: ignore[arg-type]
+        kf.clear("root", actor, "INCIDENT_CLOSED", NOW, seen=kf.look("root").seen)  # type: ignore[arg-type]
     assert e.value.codes == ("KILL_BAD_ACTOR",)
     assert str(e.value) == "KILL_BAD_ACTOR"
     assert kf.read() == KillReading(KillState.CANCEL_ALL, "root", False)
@@ -642,7 +645,7 @@ def test_clear_needs_a_well_formed_actor(tmp_path: Path, actor: object) -> None:
 def test_clear_reason_refusal_is_exact_and_checked_before_the_actor(tmp_path: Path, reason: object) -> None:
     kf = _kf(tmp_path)
     with pytest.raises(KillError) as e:
-        kf.clear("root", None, reason, NOW)  # type: ignore[arg-type]
+        kf.clear("root", None, reason, NOW, seen=kf.look("root").seen)  # type: ignore[arg-type]
     assert e.value.codes == ("KILL_CLEAR_NEEDS_REASON",)
     assert str(e.value) == "KILL_CLEAR_NEEDS_REASON"
 
@@ -650,7 +653,7 @@ def test_clear_reason_refusal_is_exact_and_checked_before_the_actor(tmp_path: Pa
 def test_clear_with_a_naive_time_is_refused(tmp_path: Path) -> None:
     kf = _kf(tmp_path)
     with pytest.raises(FailClosedError) as e:
-        kf.clear("root", "owner", "INCIDENT_CLOSED", NOW.replace(tzinfo=None))
+        kf.clear("root", "owner", "INCIDENT_CLOSED", NOW.replace(tzinfo=None), seen=kf.look("root").seen)
     assert e.value.codes == ("CLOCK_NAIVE",)
 
 
@@ -659,7 +662,7 @@ def test_clear_a_bad_scope_is_kill_bad_scope(tmp_path: Path) -> None:
     kf.set(KillState.CANCEL_ALL, "root", "owner", "OWNER_KILL", NOW)
     for scope in ("everything", "ROOT", "Engine", ""):
         with pytest.raises(KillError) as e:
-            kf.clear(scope, "owner", "INCIDENT_CLOSED", NOW)
+            kf.clear(scope, "owner", "INCIDENT_CLOSED", NOW, seen=NO_KILL)
         assert e.value.codes == ("KILL_BAD_SCOPE",)
         assert str(e.value) == "KILL_BAD_SCOPE"
     assert kf.read() == KillReading(KillState.CANCEL_ALL, "root", False)
@@ -673,8 +676,10 @@ def test_target_maps_each_scope_to_its_file(tmp_path: Path) -> None:
 
 def test_clear_without_a_kill_file_succeeds(tmp_path: Path) -> None:
     kf = _kf(tmp_path)
-    assert kf.clear("root", "owner", "INCIDENT_CLOSED", NOW) == _clear_rec("root", None)
-    assert kf.clear("engine", "owner", "INCIDENT_CLOSED", NOW) == _clear_rec("engine", "gap_hunter")
+    assert kf.clear("root", "owner", "INCIDENT_CLOSED", NOW, seen=kf.look("root").seen) == _clear_rec("root", None)
+    assert kf.clear("engine", "owner", "INCIDENT_CLOSED", NOW, seen=kf.look("engine").seen) == _clear_rec(
+        "engine", "gap_hunter"
+    )
     assert kf.read() == KillReading(None, "none", False)
 
 
@@ -682,7 +687,7 @@ def test_clear_only_removes_its_own_scope(tmp_path: Path) -> None:
     kf = _kf(tmp_path)
     kf.set(KillState.CANCEL_ALL, "root", "owner", "OWNER_KILL", NOW)
     kf.set(KillState.FLATTEN, "engine", "owner", "OWNER_KILL", NOW)
-    kf.clear("root", "owner", "INCIDENT_CLOSED", NOW)
+    kf.clear("root", "owner", "INCIDENT_CLOSED", NOW, seen=kf.look("root").seen)
     assert kf.read() == KillReading(KillState.FLATTEN, "engine", False)
     assert not kf.root_path.exists() and kf.engine_path.exists()
 
@@ -700,7 +705,7 @@ def test_clear_unlink_failure_is_kill_clear_failed(tmp_path: Path, monkeypatch: 
 
     monkeypatch.setattr(Path, "unlink", unlink)
     with pytest.raises(KillError) as e:
-        kf.clear("root", "owner", "INCIDENT_CLOSED", NOW)
+        kf.clear("root", "owner", "INCIDENT_CLOSED", NOW, seen=kf.look("root").seen)
     assert e.value.codes == ("KILL_CLEAR_FAILED",)
     assert e.value.detail == "PermissionError"
     assert str(e.value) == "KILL_CLEAR_FAILED: PermissionError"
@@ -719,7 +724,7 @@ def test_clear_folder_fsync_failure_is_kill_clear_failed(tmp_path: Path, monkeyp
 
     monkeypatch.setattr(kill_mod, "_fsync_dir", fsync_dir)
     with pytest.raises(KillError) as e:
-        kf.clear("root", "owner", "INCIDENT_CLOSED", NOW)
+        kf.clear("root", "owner", "INCIDENT_CLOSED", NOW, seen=kf.look("root").seen)
     assert e.value.codes == ("KILL_CLEAR_FAILED",)
     assert e.value.detail == "OSError"
 
@@ -728,7 +733,7 @@ def test_clear_folder_fsync_failure_is_kill_clear_failed(tmp_path: Path, monkeyp
 def test_lower_returns_exact_records_and_leaves_a_readable_kill(tmp_path: Path, scope: str, engine: str | None) -> None:
     kf = _kf(tmp_path)
     kf.set(KillState.FLATTEN, scope, "owner", "OWNER_KILL", NOW)
-    cleared, rec = kf.lower(KillState.CANCEL_ALL, scope, "owner", "FLAT_CONFIRMED", NOW)
+    cleared, rec = kf.lower(KillState.CANCEL_ALL, scope, "owner", "FLAT_CONFIRMED", NOW, seen=kf.look(scope).seen)
     assert cleared == _clear_rec(scope, engine, reason="FLAT_CONFIRMED")
     assert rec == _kill_rec(2, scope, engine, reason="FLAT_CONFIRMED")
     target = kf.root_path if scope == "root" else kf.engine_path
@@ -742,7 +747,7 @@ def test_lower_to_the_same_state_is_not_lower(tmp_path: Path, state: KillState) 
     kf.set(state, "root", "owner", "OWNER_KILL", NOW)
     before = kf.root_path.read_text(encoding="utf-8")
     with pytest.raises(KillError) as e:
-        kf.lower(state, "root", "owner", "FLAT_CONFIRMED", NOW)
+        kf.lower(state, "root", "owner", "FLAT_CONFIRMED", NOW, seen=kf.look("root").seen)
     assert e.value.codes == ("KILL_NOT_LOWER",)
     assert str(e.value) == "KILL_NOT_LOWER"
     assert kf.root_path.read_text(encoding="utf-8") == before
@@ -751,7 +756,7 @@ def test_lower_to_the_same_state_is_not_lower(tmp_path: Path, state: KillState) 
 def test_lower_without_a_kill_file_is_not_lower(tmp_path: Path) -> None:
     kf = _kf(tmp_path)
     with pytest.raises(KillError) as e:
-        kf.lower(KillState.NO_ENTRIES, "engine", "owner", "FLAT_CONFIRMED", NOW)
+        kf.lower(KillState.NO_ENTRIES, "engine", "owner", "FLAT_CONFIRMED", NOW, seen=kf.look("engine").seen)
     assert e.value.codes == ("KILL_NOT_LOWER",)
     assert not kf.engine_path.exists()
     assert kf.read() == KillReading(None, "none", False)
@@ -761,10 +766,10 @@ def test_lower_checks_actor_and_scope(tmp_path: Path) -> None:
     kf = _kf(tmp_path)
     kf.set(KillState.FLATTEN, "root", "owner", "OWNER_KILL", NOW)
     with pytest.raises(KillError) as e:
-        kf.lower(KillState.NO_ENTRIES, "root", "Owner Name", "FLAT_CONFIRMED", NOW)
+        kf.lower(KillState.NO_ENTRIES, "root", "Owner Name", "FLAT_CONFIRMED", NOW, seen=kf.look("root").seen)
     assert e.value.codes == ("KILL_BAD_ACTOR",)
     with pytest.raises(KillError) as e:
-        kf.lower(KillState.NO_ENTRIES, "everything", "owner", "FLAT_CONFIRMED", NOW)
+        kf.lower(KillState.NO_ENTRIES, "everything", "owner", "FLAT_CONFIRMED", NOW, seen=NO_KILL)
     assert e.value.codes == ("KILL_INVALID",)
     assert kf.read() == KillReading(KillState.FLATTEN, "root", False)
 
@@ -775,3 +780,188 @@ def test_set_over_a_lower_state_keeps_the_reading_exact(tmp_path: Path) -> None:
     rec = kf.set(KillState.CANCEL_ALL, "root", "owner", "OWNER_KILL", NOW)
     assert rec == _kill_rec(2, "root", None)
     assert kf.read() == KillReading(KillState.CANCEL_ALL, "root", False)
+
+
+# ---- a clear and a lower name the kill he saw; core compares it under the folder lock ---------------------------
+
+ACTS = {
+    "clear": lambda kf, scope, seen: kf.clear(scope, "owner", "DONE", NOW, seen=seen),
+    "lower": lambda kf, scope, seen: kf.lower(KillState.NO_ENTRIES, scope, "owner", "DONE", NOW, seen=seen),
+}
+both_acts = pytest.mark.parametrize("act", ACTS)
+both_scopes = pytest.mark.parametrize("scope", ["root", "engine"])
+
+
+def _refused(kf: KillFiles, act: str, scope: str, seen: KillSeen) -> None:
+    """Refused by its own code; the folder is byte for byte, and in its time, as it was."""
+    before = {p.name: p.read_bytes() for p in kf.root.iterdir()}, kf.root.stat().st_mtime_ns
+    with pytest.raises(KillError) as e:
+        ACTS[act](kf, scope, seen)
+    assert e.value.codes == ("KILL_CHANGED",) and str(e.value) == "KILL_CHANGED"
+    assert ({p.name: p.read_bytes() for p in kf.root.iterdir()}, kf.root.stat().st_mtime_ns) == before
+
+
+@both_acts
+@both_scopes
+@pytest.mark.parametrize("newer", [KillState.CANCEL_ALL, KillState.FLATTEN], ids=["the same level", "a higher level"])
+def test_a_kill_set_since_he_looked_stays(tmp_path: Path, act: str, scope: str, newer: KillState) -> None:
+    """The stale page. The same level, actor, reason and time give the same bytes: it is another kill all the same."""
+    kf = _kf(tmp_path)
+    kf.set(KillState.CANCEL_ALL, scope, "owner", "OWNER_KILL", NOW)
+    seen = kf.look(scope).seen
+    kf.set(newer, scope, "owner", "OWNER_KILL", NOW)
+    _refused(kf, act, scope, seen)
+    ACTS[act](kf, scope, kf.look(scope).seen)
+    assert kf.read().state == (None if act == "clear" else 1)
+
+
+@both_acts
+@both_scopes
+def test_a_kill_set_right_before_the_lock_is_had_stays(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, act: str, scope: str
+) -> None:
+    """The last moment: the compare is made with the lock held, not before it."""
+    import fcntl
+
+    kf = _kf(tmp_path)
+    kf.set(KillState.CANCEL_ALL, scope, "owner", "OWNER_KILL", NOW)
+    seen, real, late = kf.look(scope).seen, fcntl.flock, [KillState.FLATTEN]
+
+    def flock(fd: int, op: int) -> None:
+        if op == fcntl.LOCK_EX and late:
+            kf.set(late.pop(), scope, "owner", "OWNER_KILL", NOW)
+        real(fd, op)
+
+    monkeypatch.setattr(fcntl, "flock", flock)
+    with pytest.raises(KillError) as e:
+        ACTS[act](kf, scope, seen)
+    assert e.value.codes == ("KILL_CHANGED",) and not late
+    assert kf.look(scope).state is KillState.FLATTEN
+
+
+@both_acts
+@both_scopes
+def test_the_state_he_saw_must_be_that_of_the_kill_he_names(tmp_path: Path, act: str, scope: str) -> None:
+    kf = _kf(tmp_path)
+    kf.set(KillState.FLATTEN, scope, "owner", "OWNER_KILL", NOW)
+    _refused(kf, act, scope, KillSeen(KillState.CANCEL_ALL, kf.look(scope).id))
+    _refused(kf, act, scope, NO_KILL)
+
+
+@both_acts
+@both_scopes
+def test_a_kill_that_is_gone_or_new_is_not_as_seen(tmp_path: Path, act: str, scope: str) -> None:
+    kf = _kf(tmp_path)
+    kf.set(KillState.CANCEL_ALL, scope, "owner", "OWNER_KILL", NOW)
+    seen = kf.look(scope).seen
+    kf.clear(scope, "owner", "DONE", NOW, seen=seen)
+    _refused(kf, act, scope, seen)
+    kf.set(KillState.CANCEL_ALL, scope, "owner", "OWNER_KILL", NOW)
+    _refused(kf, act, scope, seen)
+
+
+def test_one_files_kill_is_not_the_others(tmp_path: Path) -> None:
+    kf = _kf(tmp_path)
+    for scope in ("root", "engine"):
+        kf.set(KillState.CANCEL_ALL, scope, "owner", "OWNER_KILL", NOW)
+    _refused(kf, "clear", "root", kf.look("engine").seen)
+
+
+def test_look_says_what_is_in_the_one_file(tmp_path: Path) -> None:
+    kf = _kf(tmp_path)
+    assert kf.look("root").seen == NO_KILL == KillSeen(None, "none")
+    assert (kf.look("root").unreadable, kf.look("root").record) == (False, None)
+    rec = kf.set(KillState.FLATTEN, "root", "owner", "OWNER_KILL", NOW)
+    seen = kf.look("root")
+    assert (seen.state, seen.unreadable, seen.record) == (KillState.FLATTEN, False, rec)
+    assert seen.id is not None and re.fullmatch(r"[0-9a-f]{32}", seen.id)
+    assert kf.look("root") == seen and kf.look("engine").seen == NO_KILL
+    with pytest.raises(KillError) as e:
+        kf.look("ROOT")
+    assert e.value.codes == ("KILL_BAD_SCOPE",)
+
+
+@pytest.mark.parametrize("what", ["not json", "no access", "a link", "a wrong scope", "not utf-8"])
+def test_a_file_that_cannot_be_trusted_is_cleared_only_as_the_one_he_saw(tmp_path: Path, what: str) -> None:
+    kf = _kf(tmp_path)
+
+    def put() -> None:
+        kf.root_path.unlink(missing_ok=True)
+        if what == "a link":
+            kf.root_path.symlink_to(tmp_path / "nowhere")
+        else:
+            body = {"not json": b"x", "no access": b"x", "not utf-8": b"\xff"}.get(what)
+            wrong = canonical_json(_kill_rec(3, "engine", "gap_hunter")).encode()
+            kf.root_path.write_bytes(wrong if body is None else body)
+            kf.root_path.chmod(0 if what == "no access" else 0o644)
+
+    put()
+    first = kf.look("root")
+    assert (first.state, first.unreadable, first.record) == (KillState.NO_ENTRIES, True, None)
+    held = tmp_path / "held"  # the first file lives on elsewhere, so its inode is not given to the second
+    kf.root_path.rename(held)
+    put()
+    with pytest.raises(KillError) as e:
+        kf.clear("root", "owner", "DONE", NOW, seen=first.seen)
+    assert e.value.codes == ("KILL_CHANGED",) and os.path.lexists(kf.root_path)
+    kf.clear("root", "owner", "DONE", NOW, seen=kf.look("root").seen)
+    assert kf.read() == KillReading(None, "none", False)
+
+
+@both_acts
+def test_a_kill_folder_that_is_gone_is_a_kill_no_one_clears(tmp_path: Path, act: str) -> None:
+    kf = KillFiles(tmp_path / "gone", "gap_hunter", engines=ENGINES)
+    there = kf.look("root")
+    assert (there.state, there.id, there.unreadable, there.record) == (KillState.NO_ENTRIES, None, True, None)
+    for seen in (there.seen, NO_KILL):
+        with pytest.raises(KillError) as e:
+            ACTS[act](kf, "root", seen)
+        assert e.value.codes == ("KILL_CHANGED",)
+    assert not kf.root.exists()
+
+
+def test_what_cannot_be_looked_at_has_no_name_and_is_not_cleared(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kf = _kf(tmp_path)
+    kf.set(KillState.FLATTEN, "root", "owner", "OWNER_KILL", NOW)
+    real = os.lstat
+
+    def lstat(path: Any, *a: Any, **k: Any) -> os.stat_result:
+        if str(path).endswith("ROOT"):
+            raise PermissionError("no")
+        return real(path, *a, **k)
+
+    monkeypatch.setattr(os, "lstat", lstat)
+    there = kf.look("root")
+    assert (there.state, there.id, there.unreadable) == (KillState.NO_ENTRIES, None, True)
+    with pytest.raises(KillError) as e:
+        kf.clear("root", "owner", "DONE", NOW, seen=there.seen)
+    assert e.value.codes == ("KILL_CHANGED",)
+    monkeypatch.undo()
+    assert kf.read().state is KillState.FLATTEN
+
+
+@both_acts
+@pytest.mark.parametrize("differs", ["the inode", "the time", "the bytes"])
+def test_each_part_of_a_kills_identity_counts_by_itself(tmp_path: Path, act: str, differs: str) -> None:
+    """An inode is given again once its file is gone, and a clock can stand still: no one part is enough alone."""
+    kf = _kf(tmp_path)
+    kf.set(KillState.CANCEL_ALL, "root", "owner", "OWNER_KILL", NOW)
+    seen, at, raw = kf.look("root").seen, kf.root_path.stat(), kf.root_path.read_bytes()
+    time = at.st_mtime_ns
+    if differs == "the inode":
+        copy = tmp_path / "copy"
+        copy.write_bytes(raw)
+        copy.replace(kf.root_path)
+    elif differs == "the time":
+        time += 1_000
+    else:
+        with kf.root_path.open("r+b") as fh:  # the same file, with another writer's name in it
+            fh.write(raw.replace(b"owner", b"other"))
+    os.utime(kf.root_path, ns=(time, time))
+    now = kf.root_path.stat()
+    same = (now.st_ino == at.st_ino, now.st_mtime_ns == at.st_mtime_ns, kf.root_path.read_bytes() == raw)
+    assert same == (differs != "the inode", differs != "the time", differs != "the bytes")
+    assert kf.look("root").state is seen.state
+    _refused(kf, act, "root", seen)
