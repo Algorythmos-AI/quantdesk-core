@@ -797,7 +797,7 @@ def _refused(kf: KillFiles, act: str, scope: str, seen: KillSeen) -> None:
     before = {p.name: p.read_bytes() for p in kf.root.iterdir()}, kf.root.stat().st_mtime_ns
     with pytest.raises(KillError) as e:
         ACTS[act](kf, scope, seen)
-    assert e.value.codes == ("KILL_NOT_AS_SEEN",) and str(e.value) == "KILL_NOT_AS_SEEN"
+    assert e.value.codes == ("KILL_CHANGED",) and str(e.value) == "KILL_CHANGED"
     assert ({p.name: p.read_bytes() for p in kf.root.iterdir()}, kf.root.stat().st_mtime_ns) == before
 
 
@@ -835,7 +835,7 @@ def test_a_kill_set_right_before_the_lock_is_had_stays(
     monkeypatch.setattr(fcntl, "flock", flock)
     with pytest.raises(KillError) as e:
         ACTS[act](kf, scope, seen)
-    assert e.value.codes == ("KILL_NOT_AS_SEEN",) and not late
+    assert e.value.codes == ("KILL_CHANGED",) and not late
     assert kf.look(scope).state is KillState.FLATTEN
 
 
@@ -903,7 +903,7 @@ def test_a_file_that_cannot_be_trusted_is_cleared_only_as_the_one_he_saw(tmp_pat
     put()
     with pytest.raises(KillError) as e:
         kf.clear("root", "owner", "DONE", NOW, seen=first.seen)
-    assert e.value.codes == ("KILL_NOT_AS_SEEN",) and os.path.lexists(kf.root_path)
+    assert e.value.codes == ("KILL_CHANGED",) and os.path.lexists(kf.root_path)
     kf.clear("root", "owner", "DONE", NOW, seen=kf.look("root").seen)
     assert kf.read() == KillReading(None, "none", False)
 
@@ -916,7 +916,7 @@ def test_a_kill_folder_that_is_gone_is_a_kill_no_one_clears(tmp_path: Path, act:
     for seen in (there.seen, NO_KILL):
         with pytest.raises(KillError) as e:
             ACTS[act](kf, "root", seen)
-        assert e.value.codes == ("KILL_NOT_AS_SEEN",)
+        assert e.value.codes == ("KILL_CHANGED",)
     assert not kf.root.exists()
 
 
@@ -937,7 +937,7 @@ def test_what_cannot_be_looked_at_has_no_name_and_is_not_cleared(
     assert (there.state, there.id, there.unreadable) == (KillState.NO_ENTRIES, None, True)
     with pytest.raises(KillError) as e:
         kf.clear("root", "owner", "DONE", NOW, seen=there.seen)
-    assert e.value.codes == ("KILL_NOT_AS_SEEN",)
+    assert e.value.codes == ("KILL_CHANGED",)
     monkeypatch.undo()
     assert kf.read().state is KillState.FLATTEN
 

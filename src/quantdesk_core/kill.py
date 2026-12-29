@@ -30,7 +30,7 @@ acts on the change.
 
 A clear and a lower name the kill the owner SAW (`KillSeen`, from `look`): its state and the identity of the very file
 that held it. It is compared with what is there once the folder lock is held, so a kill set at any moment since he
-looked, the same level again included, is never removed or lowered unseen: `KILL_NOT_AS_SEEN`, and nothing changes. The
+looked, the same level again included, is never removed or lowered unseen: `KILL_CHANGED`, and nothing changes. The
 identity is of the file (inode, time of last write, bytes), not of the record: two kills of one second by one actor hold
 the same record. A file put back by hand or from a copy is another one, which only means looking again. `set` asks for
 none of this.
@@ -249,13 +249,13 @@ class KillFiles:
 
     @contextlib.contextmanager
     def _locked_as_seen(self, target: Path, seen: KillSeen) -> Iterator[KillLook]:
-        """The folder lock, with `target` still exactly the kill that was `seen`; otherwise KILL_NOT_AS_SEEN."""
+        """The folder lock, with `target` still exactly the kill that was `seen`; otherwise KILL_CHANGED."""
         if not self.root.is_dir():  # the lock would make the folder, and so end the kill that a missing one is
-            raise KillError("KILL_NOT_AS_SEEN")
+            raise KillError("KILL_CHANGED")
         with self._locked():
             there = self._look(target)
             if there.id is None or there.seen != seen:
-                raise KillError("KILL_NOT_AS_SEEN")
+                raise KillError("KILL_CHANGED")
             yield there
 
     def _write(self, target: Path, rec: dict[str, Any]) -> None:
@@ -331,7 +331,7 @@ class KillFiles:
         self, state: KillState, scope: str, actor: str, reason_code: str, now: dt.datetime, *, seen: KillSeen
     ) -> tuple[dict[str, Any], dict[str, Any]]:
         """Replace `scope`'s kill, the one that was `seen`, with a lower one in a single rename. A reason code is
-        required. Returns the (kill_clear, kill) records for the journal. Raises KillError: KILL_NOT_AS_SEEN when
+        required. Returns the (kill_clear, kill) records for the journal. Raises KillError: KILL_CHANGED when
         anything else is there by now, KILL_NOT_LOWER when it would not lower."""
         cleared = self._clear_record(scope, actor, reason_code, now)
         rec = self._kill_record(state, scope, actor, reason_code, now)
@@ -344,7 +344,7 @@ class KillFiles:
 
     def clear(self, scope: str, actor: str, reason_code: str, now: dt.datetime, *, seen: KillSeen) -> dict[str, Any]:
         """Remove one kill file, the one that was `seen`, under the folder lock. A reason code is required. Returns the
-        `kill_clear` record; the caller journals it before acting on the clear. Raises KillError(KILL_NOT_AS_SEEN)
+        `kill_clear` record; the caller journals it before acting on the clear. Raises KillError(KILL_CHANGED)
         when anything else is there by now: that stays."""
         rec = self._clear_record(scope, actor, reason_code, now)
         target = self._target(scope)
