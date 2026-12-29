@@ -32,6 +32,7 @@ from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, Settings
 from pydantic_settings.exceptions import SettingsError
 
 from quantdesk_core.errors import FailClosedError
+from quantdesk_core.lines import ClosingTransport
 
 SECRETS_DIR: Final = Path("/run/secrets")
 _SECRET_NAME: Final = re.compile(r"qd_[a-z0-9_]{1,60}")
@@ -149,7 +150,7 @@ def quiet_http_logs() -> None:
 
 def http_transport(proxy: str | None = None) -> httpx.HTTPTransport:
     """The network transport core uses: no environment, and the egress proxy only when it is passed explicitly."""
-    return httpx.HTTPTransport(trust_env=False, proxy=internal_proxy_url(proxy) if proxy is not None else None)
+    return ClosingTransport(internal_proxy_url(proxy) if proxy is not None else None)
 
 
 def http_client(
